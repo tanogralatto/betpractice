@@ -10,7 +10,8 @@ import { load as loadStore, newId, save } from "./store";
 import { FT, MatchData, finished, ga, gf } from "./types";
 import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
-import { cloud, fetchTelegramAlerts, followInTelegram, unfollowInTelegram } from "../data/cloud";
+import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, publishSharedFavs, unfollowInTelegram } from "../data/cloud";
+import type { SharedFav } from "../data/cloud";
 import { h2hGames, teamGames } from "../data/repo";
 import { warmFromCache } from "../data/repo";
 import { LS } from "../data/storage";
@@ -140,6 +141,7 @@ const ALWAYS_ALL = "cr:siempre-todas"; // "no volver a preguntar"
 let armed = false;
 
 async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
+  if (!pubDone && cloud.user && repo.mode === "api") schedulePublish(5000);
   if (req.fetch || req.load_all) armed = true;
   await loadDay(req.date, false, !armed);
   const p = getProfile(req.profile_id);
@@ -290,8 +292,18 @@ export interface FavSnap {
 }
 const FAVS = "cr:favoritos", DELETED = "cr:favoritos-borrados";
 const favMap = () => LS.get<Record<string, FavSnap>>(FAVS, {});
+// Mis favoritos también se publican en «👥 Compartidos» (sin monto ni cuota tomada).
+// La primera vez que se puede, se publican todos los que ya había (así aparecen los anteriores).
+let pubTimer: ReturnType<typeof setTimeout> | undefined, pubDone = false;
+function schedulePublish(ms = 3000) {
+  clearTimeout(pubTimer);
+  pubTimer = setTimeout(() => {
+    void publishSharedFavs(Object.values(favMap())).then((ran) => { if (ran) pubDone = true; });
+  }, ms);
+}
 const saveFavs = (f: Record<string, FavSnap>) => {
   LS.set(FAVS, f);
+  schedulePublish();
   try { window.dispatchEvent(new Event("cr:favs")); } catch { /* nada */ }
 };
 function favoriteIds(): Set<number> {
@@ -383,6 +395,41 @@ export interface FavoritesResponse {
 }
 
 /** Próximos (recalculados con el perfil activo) e historial de los ya terminados. */
+/** «👥 Compartidos»: favoritos de todas las personas habilitadas, agrupados por partido. */
+export interface SharedGroup { id: number; fav: SharedFav; who: string[]; mine: boolean; inMine: boolean }
+async function sharedFavorites(): Promise<SharedGroup[] | null> {
+  if (repo.mode !== "api") return [];
+  await publishSharedFavs(Object.values(favMap())).then((ran) => { if (ran) pubDone = true; });
+  const list = await listSharedFavs();
+  if (!list) return null;
+  const mineIds = allFavoriteIds(), uid = cloud.user?.uid;
+  const by = new Map<number, SharedGroup>();
+  for (const x of list) {
+    const g = by.get(x.id) ?? { id: x.id, fav: x, who: [], mine: false, inMine: mineIds.has(x.id) };
+    const name = x.by === uid ? "vos" : x.name;
+    if (!g.who.includes(name)) g.who.push(name);
+    if (x.by === uid) g.mine = true;
+    if (!g.fav.result && x.result) g.fav = x; // el que tenga resultado
+    by.set(x.id, g);
+  }
+  return [...by.values()];
+}
+/** Pasa un partido de «Compartidos» a Mis partidos (sin monto: es tuyo desde ahora). */
+function addFromShared(s: SharedFav): Set<number> {
+  const f = favMap();
+  if (!f[s.id]) {
+    f[s.id] = {
+      id: s.id, date: s.date, kickoff: s.kickoff, league: s.league, country: s.country, home: s.home, away: s.away,
+      saved_at: new Date().toISOString(), market: s.market, real: s.real, book: s.book, bookmaker: s.bookmaker, value: s.value,
+      stake: null, odds_taken: s.book, result: s.result ?? null, updated_at: Date.now(),
+    };
+    const d = LS.get<Record<string, number>>(DELETED, {});
+    if (d[s.id]) { delete d[s.id]; LS.set(DELETED, d); }
+    saveFavs(f);
+  }
+  return allFavoriteIds();
+}
+
 async function favorites(): Promise<FavoritesResponse> {
   const f = favMap();
   const pending = Object.values(f).filter((x) => !x.result);
@@ -543,6 +590,8 @@ export const localApi = {
   favoriteIds,
   allFavoriteIds,
   toggleFavorite,
+  sharedFavorites,
+  addFromShared,
   deleteFavorite,
   setBet,
   favorites,

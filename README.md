@@ -90,6 +90,23 @@ Requiere estas reglas en el proyecto de Firebase `appuestasclaude` (pegarlas deb
     }
 ```
 
+### Favoritos compartidos (👥 Compartidos)
+
+Cada persona publica sus ⭐ de Mis partidos en `cuotasreales_compartidos/{uid}_{partido}` (sin monto ni
+cuota tomada) y en **Mis partidos → 👥 Compartidos** se ven los de todos, con quién lo marcó y el botón
+«＋ A mis partidos». Al abrir la app se publican también los favoritos que ya había. Requiere esta regla,
+debajo del bloque de `cuotasreales_cache` (el texto también aparece en esa pestaña para el dueño):
+
+```
+    match /cuotasreales_compartidos/{key} {
+      allow read: if cuotasRealesHabilitado();
+      allow create, update: if cuotasRealesHabilitado()
+        && request.resource.data.by == request.auth.uid
+        && key.matches(request.auth.uid + '_[0-9]+');
+      allow delete: if cuotasRealesHabilitado() && resource.data.by == request.auth.uid;
+    }
+```
+
 ### Requisitos
 
 - Python 3.12+
