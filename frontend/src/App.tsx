@@ -84,10 +84,14 @@ export default function App() {
         </div>
       </header>
       {error && <div className="error">{error}</div>}
-      {catalog && profiles.length > 0 && (tab === "prematch" ? (
-        <PrematchPage key={version} catalog={catalog} leagues={leagues} profiles={profiles} openSettings={() => setShowSettings(true)}
-          onFavCount={setFavCount} />
-      ) : tab === "favorites" ? (
+      {/* Pre partido queda abierto (oculto) al cambiar de pestaña: así no se pierden preset, ligas, filtros, etc. */}
+      {catalog && profiles.length > 0 && (
+        <div style={{ display: tab === "prematch" ? undefined : "none" }}>
+          <PrematchPage key={version} catalog={catalog} leagues={leagues} profiles={profiles} openSettings={() => setShowSettings(true)}
+            onFavCount={setFavCount} visible={tab === "prematch"} />
+        </div>
+      )}
+      {catalog && profiles.length > 0 && (tab === "prematch" ? null : tab === "favorites" ? (
         <FavoritesPage key={version} catalog={catalog} onCount={setFavCount} />
       ) : (
         <ProfilePage catalog={catalog} leagues={leagues} profiles={profiles} reload={reloadProfiles} />

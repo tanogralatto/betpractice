@@ -14,8 +14,8 @@ const shift = (d: string, n: number) => {
   return x.toLocaleDateString("en-CA");
 };
 
-export default function PrematchPage({ catalog, leagues: tree, profiles, openSettings, onFavCount }: {
-  catalog: Catalog; leagues: LeagueNode[]; profiles: UserProfile[]; openSettings: () => void; onFavCount: (n: number) => void;
+export default function PrematchPage({ catalog, leagues: tree, profiles, openSettings, onFavCount, visible = true }: {
+  catalog: Catalog; leagues: LeagueNode[]; profiles: UserProfile[]; openSettings: () => void; onFavCount: (n: number) => void; visible?: boolean;
 }) {
   const active = profiles.find((p) => p.is_active) ?? profiles[0];
   const [profileId, setProfileId] = useState<number>(active.id);
@@ -53,6 +53,8 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   const toggleCountries = (v: boolean) => { setCountriesOpen(v); try { localStorage.setItem("cr:paises-abiertos", v ? "1" : "0"); } catch { /* nada */ } };
   const [countryQ, setCountryQ] = useState("");
   const [favs, setFavs] = useState<Set<number>>(() => api.allFavoriteIds());
+  // al volver a la pestaña: las ⭐ pueden haber cambiado en Mis partidos
+  useEffect(() => { if (visible) setFavs(api.allFavoriteIds()); }, [visible]);
   const [teamsRow, setTeamsRow] = useState<Row | null>(null);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
