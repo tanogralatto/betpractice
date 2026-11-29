@@ -10,7 +10,7 @@ import { load as loadStore, newId, save } from "./store";
 import { FT, MatchData, finished, ga, gf } from "./types";
 import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
-import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, publishSharedFavs, unfollowInTelegram } from "../data/cloud";
+import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, listSharedPresets, publishSharedFavs, publishSharedPresets, unfollowInTelegram } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
 import { h2hGames, teamGames } from "../data/repo";
 import { warmFromCache } from "../data/repo";
@@ -142,6 +142,7 @@ let armed = false;
 
 async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
   if (!pubDone && cloud.user && repo.mode === "api") { schedulePublish(5000); void importShared().catch(() => false); }
+  if (!presetsPubDone && cloud.user && repo.mode === "api") schedulePresets(5000);
   if (req.fetch || req.load_all) armed = true;
   await loadDay(req.date, false, !armed);
   const p = getProfile(req.profile_id);
@@ -297,6 +298,22 @@ const favMap = () => LS.get<Record<string, FavSnap>>(FAVS, {});
 // Mis favoritos también se publican en «👥 Compartidos» (sin monto ni cuota tomada).
 // La primera vez que se puede, se publican todos los que ya había (así aparecen los anteriores).
 let pubTimer: ReturnType<typeof setTimeout> | undefined, pubDone = false;
+// Presets: los míos se publican para que los vean las demás personas (nunca se borra uno guardado).
+let presetsTimer: ReturnType<typeof setTimeout> | undefined, presetsPubDone = false;
+function schedulePresets(ms = 2000) {
+  clearTimeout(presetsTimer);
+  presetsTimer = setTimeout(() => {
+    void publishSharedPresets(loadStore().presets).then((ran) => { if (ran) presetsPubDone = true; });
+  }, ms);
+}
+/** Presets de las demás personas, para cargarlos (no se pueden borrar ni cambiar). */
+export interface OtherPreset { key: string; owner: string; preset: Preset }
+async function sharedPresetList(): Promise<OtherPreset[]> {
+  if (repo.mode !== "api") return [];
+  const list = await listSharedPresets();
+  return list.map((x) => ({ key: `${x.by}_${x.id}`, owner: x.name, preset: { id: x.id, name: x.preset_name, config: x.config as PresetConfig } }))
+    .sort((a, b) => a.owner.localeCompare(b.owner) || a.preset.name.localeCompare(b.preset.name));
+}
 function schedulePublish(ms = 3000) {
   clearTimeout(pubTimer);
   pubTimer = setTimeout(() => {
@@ -609,12 +626,15 @@ export const localApi = {
     if (!p) s.presets.push((p = { id: newId(s), name, config }));
     p.config = config;
     save(s);
+    schedulePresets();
     return ok(p as Preset);
   },
+  sharedPresets: sharedPresetList,
   deletePreset: (id: number) => {
     const s = loadStore();
     s.presets = s.presets.filter((p) => p.id !== id);
     save(s);
+    schedulePresets();
     return ok({ ok: true });
   },
 };

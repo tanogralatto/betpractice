@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, Catalog, Filters, LeagueNode, Preset, PrematchResponse, Row, UserProfile } from "../api";
+import type { OtherPreset } from "../engine/local";
 import { CheckList, LeagueTree, Section } from "../components/common";
 import FiltersDialog, { countFilters } from "../components/FiltersDialog";
 import MarketPicker from "../components/MarketPicker";
@@ -59,6 +60,10 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [presetSel, setPresetSel] = useState<number | "">("");
+  // presets de las demás personas (solo para cargarlos)
+  const [others, setOthers] = useState<OtherPreset[]>([]);
+  const [otherSel, setOtherSel] = useState("");
+  useEffect(() => { if (visible) api.sharedPresets().then(setOthers).catch(() => undefined); }, [visible]);
   const [presetSaved, setPresetSaved] = useState<number | null>(null); // "✓ Guardado" hasta el próximo cambio
 
   // Al cambiar de perfil se cargan sus favoritos
@@ -226,17 +231,34 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
           </Section>
           <Section title="Presets" open={false}>
             <div className="row">
-              <select value={presetSel} onChange={(e) => setPresetSel(e.target.value ? Number(e.target.value) : "")}>
+              <select value={presetSel !== "" ? String(presetSel) : otherSel ? `o:${otherSel}` : ""} onChange={(e) => {
+                const v = e.target.value;
+                if (v.startsWith("o:")) { setOtherSel(v.slice(2)); setPresetSel(""); }
+                else { setOtherSel(""); setPresetSel(v ? Number(v) : ""); }
+              }}>
                 <option value="">— elegir —</option>
-                {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {others.length > 0 ? <optgroup label="Míos">{presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>
+                  : presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {[...new Set(others.map((o) => o.owner))].map((owner) => (
+                  <optgroup key={owner} label={`De ${owner}`}>
+                    {others.filter((o) => o.owner === owner).map((o) => <option key={o.key} value={`o:${o.key}`}>{o.preset.name} ({owner})</option>)}
+                  </optgroup>
+                ))}
               </select>
-              <button disabled={presetSel === ""} onClick={() => { const p = presets.find((x) => x.id === presetSel); if (p) loadPreset(p); }}>Cargar</button>
+              <button disabled={presetSel === "" && !otherSel} onClick={() => {
+                const p = otherSel ? others.find((o) => o.key === otherSel)?.preset : presets.find((x) => x.id === presetSel);
+                if (p) loadPreset(p);
+              }}>Cargar</button>
               <button className="ghost" disabled={presetSel === ""} onClick={async () => {
                 const p = presets.find((x) => x.id === presetSel);
                 if (!p || !confirm(`¿Borrar el preset «${p.name}»?`)) return;
                 await api.deletePreset(p.id); setPresetSel(""); setPresets(await api.presets());
               }}>🗑</button>
             </div>
+            {otherSel && (() => {
+              const o = others.find((x) => x.key === otherSel);
+              return o && <div className="muted small">Es de {o.owner}: no se puede borrar ni cambiar. Para modificarlo, cargalo y guardalo abajo con otro nombre (queda como tuyo).</div>;
+            })()}
             {presetSel !== "" && (() => {
               const p = presets.find((x) => x.id === presetSel);
               return p && (

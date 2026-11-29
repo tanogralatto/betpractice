@@ -259,3 +259,20 @@ reales.
 
 Instalá `psycopg[binary]` y definí `DATABASE_URL=postgresql+psycopg://usuario:clave@host/base`.
 Las tablas se crean solas al iniciar el backend (o con el seed).
+
+### Presets compartidos
+
+Cada persona publica sus presets en `cuotasreales_presets/{uid}_{id}` y en Pre partido → Presets aparecen
+también los de las demás («De Juan»), solo para cargarlos: no se pueden borrar ni cambiar los de otro
+(para modificarlo se guarda con otro nombre y queda como propio). Nunca se borra un preset guardado.
+Requiere esta regla, debajo de la de `cuotasreales_compartidos`:
+
+```
+    match /cuotasreales_presets/{key} {
+      allow read: if cuotasRealesHabilitado();
+      allow create, update: if cuotasRealesHabilitado()
+        && request.resource.data.by == request.auth.uid
+        && key.matches(request.auth.uid + '_[0-9]+');
+      allow delete: if cuotasRealesHabilitado() && resource.data.by == request.auth.uid;
+    }
+```

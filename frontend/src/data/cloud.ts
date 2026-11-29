@@ -470,3 +470,56 @@ export async function listSharedFavs(): Promise<SharedFav[] | null> {
     return null;
   }
 }
+
+// --- Presets compartidos ------------------------------------------------------------------------
+// Cada persona publica sus presets en cuotasreales_presets/{uid}_{id}; las demás los ven (solo para
+// cargarlos: no se pueden borrar ni cambiar los de otro). Nunca se borra un preset guardado en el
+// navegador: solo se publica o se quita de la nube el documento propio. Requiere PRESETS_RULES.
+const SHARED_PRESETS = "cuotasreales_presets";
+export interface SharedPreset { by: string; name: string; id: number; preset_name: string; config: unknown; t: number }
+const PUBP = "cr:presets-publicado";
+
+export async function publishSharedPresets(presets: { id: number; name: string; config: unknown }[]): Promise<boolean> {
+  if (!favsReady()) return false;
+  const uid = cloud.user!.uid;
+  let pub: Record<string, string> = {};
+  try { pub = JSON.parse(localStorage.getItem(`${PUBP}:${uid}`) ?? "{}"); } catch { /* nada */ }
+  try {
+    const { db, F } = await load();
+    const now = new Set<string>();
+    for (const p of presets) {
+      const k = String(p.id), ver = JSON.stringify([p.name, p.config]);
+      now.add(k);
+      if (pub[k] === ver) continue;
+      const doc: SharedPreset = { by: uid, name: myName(), id: p.id, preset_name: p.name, config: p.config, t: Date.now() };
+      await withTimeout(F.setDoc(F.doc(db, SHARED_PRESETS, `${uid}_${k}`), JSON.parse(JSON.stringify(doc))), 10000, "presets");
+      pub[k] = ver;
+    }
+    // solo se quitan de la nube los que publicó este dispositivo y ya no están (los borró el dueño)
+    for (const k of Object.keys(pub)) {
+      if (now.has(k)) continue;
+      await withTimeout(F.deleteDoc(F.doc(db, SHARED_PRESETS, `${uid}_${k}`)), 10000, "presets");
+      delete pub[k];
+    }
+  } catch (e) {
+    if (isDenied(e)) { sharedPresets.disabled = true; emit(); }
+  } finally {
+    try { localStorage.setItem(`${PUBP}:${uid}`, JSON.stringify(pub)); } catch { /* nada */ }
+  }
+  return true;
+}
+export const sharedPresets = { disabled: false };
+
+/** Presets de las demás personas. [] sin sesión o sin permiso. */
+export async function listSharedPresets(): Promise<SharedPreset[]> {
+  if (!cloud.user) return [];
+  try {
+    const { db, F } = await load();
+    const snap = await withTimeout(F.getDocs(F.collection(db, SHARED_PRESETS)), 12000, "presets");
+    sharedPresets.disabled = false;
+    return snap.docs.map((d) => d.data() as SharedPreset).filter((x) => x.by !== cloud.user!.uid);
+  } catch (e) {
+    if (isDenied(e)) sharedPresets.disabled = true;
+    return [];
+  }
+}
