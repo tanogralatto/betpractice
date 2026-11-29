@@ -29,6 +29,17 @@ export const FAVS_RULES = `    // betpractice: favoritos compartidos (cada uno e
     }
 `;
 
+/** Regla extra para los presets compartidos (cada uno escribe solo los suyos). */
+export const PRESETS_RULES = `    // betpractice: presets compartidos (cada uno escribe solo los suyos)
+    match /cuotasreales_presets/{key} {
+      allow read: if cuotasRealesHabilitado();
+      allow create, update: if cuotasRealesHabilitado()
+        && request.resource.data.by == request.auth.uid
+        && key.matches(request.auth.uid + '_[0-9]+');
+      allow delete: if cuotasRealesHabilitado() && resource.data.by == request.auth.uid;
+    }
+`;
+
 export default function SharedPanel() {
   const [copied, setCopied] = useState(false);
   if (!cloud.user) {
@@ -58,8 +69,8 @@ export default function SharedPanel() {
             Pegá este texto <b>justo debajo de la función <code>tanoOwner()</code></b> (la que termina en <code>email_verified == true;</code> y <code>{"}"}</code>),
             sin borrar nada, y tocá <b>Publicar</b>. Después recargá betpractice.
           </p>
-          <pre>{SHARED_RULES + FAVS_RULES}</pre>
-          <button onClick={async () => { try { await navigator.clipboard.writeText(SHARED_RULES + FAVS_RULES); setCopied(true); } catch { setCopied(false); } }}>
+          <pre>{SHARED_RULES + FAVS_RULES + PRESETS_RULES}</pre>
+          <button onClick={async () => { try { await navigator.clipboard.writeText(SHARED_RULES + FAVS_RULES + PRESETS_RULES); setCopied(true); } catch { setCopied(false); } }}>
             {copied ? "✔ Copiado" : "Copiar reglas"}
           </button>
         </div>
