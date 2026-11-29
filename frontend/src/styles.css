@@ -74,6 +74,7 @@ input[type="number"] { width: 80px; }
 label.disabled { opacity: .45; cursor: default; }
 .group-title { font-size: 11px; text-transform: uppercase; color: var(--muted); margin-top: 8px; letter-spacing: .04em; }
 .tree { max-height: 320px; overflow: auto; }
+.tree-search { width: 100%; margin-bottom: 6px; }
 .tree label { display: flex; gap: 6px; align-items: center; padding: 2px 0; cursor: pointer; }
 .tree-league { padding-left: 22px !important; font-size: 13px; }
 .tree-country { margin-top: 4px; }
