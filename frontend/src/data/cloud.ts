@@ -400,3 +400,70 @@ export async function sharedPut(key: string, json: string, t = Date.now()): Prom
     disableShared(e);
   }
 }
+
+// --- Favoritos compartidos («👥 Compartidos» en Mis partidos) ------------------------------------
+// Cada persona publica sus favoritos en cuotasreales_compartidos/{uid}_{partido} (sin monto ni cuota
+// tomada, que son personales) y todas las habilitadas los leen. Requiere las reglas FAVS_RULES.
+const SHARED_FAVS = "cuotasreales_compartidos";
+export const sharedFavs = { disabled: false, published: 0 };
+export interface SharedFav {
+  by: string; name: string; id: number; date: string; kickoff: string; league: string; country: string;
+  home: string; away: string; market: string | null; real: number | null; book: number | null;
+  bookmaker: string | null; value: number | null; saved_at: string;
+  result: { ft: [number, number]; ht: [number | null, number | null]; hit: boolean | null } | null; t: number;
+}
+type FavIn = Omit<SharedFav, "by" | "name" | "t" | "country" | "result"> & { country?: string; result?: SharedFav["result"] | null; updated_at?: number };
+const PUB = "cr:compartidos-publicado"; // id -> versión publicada (para no reescribir lo que no cambió)
+const favsReady = () => !!cloud.user && !sharedFavs.disabled && (access.state === "owner" || access.state === "ok" || !gatedMode);
+const isDenied = (e: any) => /permission|insufficient/i.test(e?.code ?? e?.message ?? "");
+const myName = () => cloud.user?.displayName?.split(" ")[0] || cloud.user?.email?.split("@")[0] || "alguien";
+
+/** Publica (o borra) mis favoritos en la lista compartida. Solo escribe lo que cambió. */
+export async function publishSharedFavs(favs: FavIn[]): Promise<boolean> {
+  if (!favsReady()) return false;
+  const uid = cloud.user!.uid;
+  let pub: Record<string, number> = {};
+  try { pub = JSON.parse(localStorage.getItem(`${PUB}:${uid}`) ?? "{}"); } catch { /* nada */ }
+  try {
+    const { db, F } = await load();
+    const now = new Set<string>();
+    for (const f of favs) {
+      const k = String(f.id), ver = f.updated_at ?? Date.parse(f.saved_at) ?? 0;
+      now.add(k);
+      if (pub[k] === ver) continue;
+      const doc: SharedFav = {
+        by: uid, name: myName(), id: f.id, date: f.date, kickoff: f.kickoff, league: f.league, country: f.country ?? "",
+        home: f.home, away: f.away, market: f.market, real: f.real, book: f.book, bookmaker: f.bookmaker, value: f.value,
+        saved_at: f.saved_at, result: f.result ? { ft: f.result.ft, ht: f.result.ht, hit: f.result.hit } : null, t: Date.now(),
+      };
+      // sin campos undefined (Firestore no los acepta)
+      await withTimeout(F.setDoc(F.doc(db, SHARED_FAVS, `${uid}_${k}`), JSON.parse(JSON.stringify(doc))), 10000, "compartidos");
+      pub[k] = ver;
+      sharedFavs.published++;
+    }
+    for (const k of Object.keys(pub)) {
+      if (now.has(k)) continue;
+      await withTimeout(F.deleteDoc(F.doc(db, SHARED_FAVS, `${uid}_${k}`)), 10000, "compartidos");
+      delete pub[k];
+    }
+  } catch (e) {
+    if (isDenied(e)) { sharedFavs.disabled = true; emit(); }
+  } finally {
+    try { localStorage.setItem(`${PUB}:${uid}`, JSON.stringify(pub)); } catch { /* nada */ }
+  }
+  return true;
+}
+
+/** Favoritos de todas las personas habilitadas. null = sin permiso (faltan las reglas) o sin sesión. */
+export async function listSharedFavs(): Promise<SharedFav[] | null> {
+  if (!cloud.user) return null;
+  try {
+    const { db, F } = await load();
+    const snap = await withTimeout(F.getDocs(F.query(F.collection(db, SHARED_FAVS), F.orderBy("t", "desc"), F.limit(500))), 12000, "compartidos");
+    sharedFavs.disabled = false;
+    return snap.docs.map((d) => d.data() as SharedFav);
+  } catch (e) {
+    if (isDenied(e)) sharedFavs.disabled = true;
+    return null;
+  }
+}
