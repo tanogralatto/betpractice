@@ -90,12 +90,13 @@ Requiere estas reglas en el proyecto de Firebase `appuestasclaude` (pegarlas deb
     }
 ```
 
-### Favoritos compartidos (👥 Compartidos)
+### Favoritos compartidos
 
 Cada persona publica sus ⭐ de Mis partidos en `cuotasreales_compartidos/{uid}_{partido}` (sin monto ni
-cuota tomada) y en **Mis partidos → 👥 Compartidos** se ven los de todos, con quién lo marcó y el botón
-«＋ A mis partidos». Al abrir la app se publican también los favoritos que ya había. Requiere esta regla,
-debajo del bloque de `cuotasreales_cache` (el texto también aparece en esa pestaña para el dueño):
+cuota tomada). En **Mis partidos → Próximos** se ven también los de las demás personas, marcados
+«⭐ Lo marcó …»; tocando ☆ pasan a los propios. El Historial sigue siendo solo de cada uno. Al abrir la app
+se publican también los favoritos que ya había. Requiere esta regla, debajo del bloque de
+`cuotasreales_cache` (el texto también aparece en Mis partidos para el dueño mientras falte):
 
 ```
     match /cuotasreales_compartidos/{key} {
