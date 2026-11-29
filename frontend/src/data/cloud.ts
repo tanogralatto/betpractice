@@ -411,6 +411,8 @@ export interface SharedFav {
   home: string; away: string; market: string | null; real: number | null; book: number | null;
   bookmaker: string | null; value: number | null; saved_at: string;
   result: { ft: [number, number]; ht: [number | null, number | null]; hit: boolean | null } | null; t: number;
+  /** true = lo quitó esta persona (para que se quite también a las demás) */
+  deleted?: boolean;
 }
 type FavIn = Omit<SharedFav, "by" | "name" | "t" | "country" | "result"> & { country?: string; result?: SharedFav["result"] | null; updated_at?: number };
 const PUB = "cr:compartidos-publicado"; // id -> versión publicada (para no reescribir lo que no cambió)
@@ -441,10 +443,11 @@ export async function publishSharedFavs(favs: FavIn[]): Promise<boolean> {
       pub[k] = ver;
       sharedFavs.published++;
     }
+    // los que quité: aviso «quitado» (no se borra el documento) para que se quiten también a los demás
     for (const k of Object.keys(pub)) {
-      if (now.has(k)) continue;
-      await withTimeout(F.deleteDoc(F.doc(db, SHARED_FAVS, `${uid}_${k}`)), 10000, "compartidos");
-      delete pub[k];
+      if (now.has(k) || pub[k] === -1) continue;
+      await withTimeout(F.setDoc(F.doc(db, SHARED_FAVS, `${uid}_${k}`), { by: uid, name: myName(), id: Number(k), deleted: true, t: Date.now() }), 10000, "compartidos");
+      pub[k] = -1;
     }
   } catch (e) {
     if (isDenied(e)) { sharedFavs.disabled = true; emit(); }
