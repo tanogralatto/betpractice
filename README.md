@@ -92,10 +92,11 @@ Requiere estas reglas en el proyecto de Firebase `appuestasclaude` (pegarlas deb
 
 ### Favoritos compartidos
 
-Cada persona publica sus ⭐ de Mis partidos en `cuotasreales_compartidos/{uid}_{partido}` (sin monto ni
-cuota tomada). En **Mis partidos → Próximos** se ven también los de las demás personas, marcados
-«⭐ Lo marcó …»; tocando ☆ pasan a los propios. El Historial sigue siendo solo de cada uno. Al abrir la app
-se publican también los favoritos que ya había. Requiere esta regla, debajo del bloque de
+Mis partidos es **una sola lista para todas las personas habilitadas**, como ⭐ Favoritos del Escáner: lo que
+agrega cualquiera aparece a las demás (con «⭐ Lo agregó …»), pasa a su historial al terminar, y si alguien lo
+quita antes de jugarse se quita para todos. Solo el monto apostado y la cuota tomada son de cada uno.
+Cada persona publica sus favoritos en `cuotasreales_compartidos/{uid}_{partido}` (los quitados quedan como
+aviso `deleted: true`) y al abrir Mis partidos se suman los de las demás. Requiere esta regla, debajo del bloque de
 `cuotasreales_cache` (el texto también aparece en Mis partidos para el dueño mientras falte):
 
 ```

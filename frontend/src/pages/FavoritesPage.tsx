@@ -223,25 +223,10 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
 
   const extra = (r: Row) => {
     const s = data?.saved[r.id];
-    const o = data?.others[r.id];
-    if (!s && o) {
-      // favorito de otra persona: tocando ☆ pasa a los míos
-      const x = o.fav;
-      return (
-        <div className="fav-extra">
-          <span className="fav-other">⭐ Lo marcó {o.who.join(", ")}</span>
-          <span className="muted">
-            {fmtSaved(x.saved_at)}{x.market ? ` · ${mName(x.market)}` : ""}: Real <b>{x.real?.toFixed(2) ?? "—"}</b> · Casa <b>{x.book?.toFixed(2) ?? "—"}</b>
-            {x.value != null && <> · <span className={x.value > 0 ? "pos" : "neg"}>{pct(x.value)}</span></>}
-          </span>
-          <span className="muted small">Tocá ☆ para pasarlo a tus partidos</span>
-        </div>
-      );
-    }
     if (!s) return null;
     return (
       <div className="fav-extra">
-        {o && <span className="fav-other">⭐ También lo marcó {o.who.join(", ")}</span>}
+        {s.added_by && <span className="fav-other">⭐ Lo agregó {s.added_by}</span>}
         <span className="muted">
           Guardado {fmtSaved(s.saved_at)}{s.market ? ` · ${mName(s.market)}` : ""}: Real <b>{s.real?.toFixed(2) ?? "—"}</b> · Casa <b>{s.book?.toFixed(2) ?? "—"}</b>
           {s.value != null && <> · <span className={s.value > 0 ? "pos" : "neg"}>{pct(s.value)}</span></>}
@@ -274,7 +259,7 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
             <section key={d}>
               <h3 className="fav-day">{fmtDay(d)}</h3>
               <MatchList rows={data!.rows.filter((r) => r.kickoff.startsWith(d))} markets={data!.markets} stats={data!.stats} streaks={data!.streaks}
-                catalog={catalog} isFav={(id) => !!data?.saved[id]} onFav={toggle} onTeams={setTeamsRow} onSample={setSampleRow} extra={extra} empty="" />
+                catalog={catalog} isFav={() => true} onFav={toggle} onTeams={setTeamsRow} onSample={setSampleRow} extra={extra} empty="" />
             </section>
           ))}
           {!!data?.missing.length && (
@@ -295,7 +280,7 @@ function FavsRules() {
   const [copied, setCopied] = useState(false);
   return (
     <div className="notice">
-      Para que tus favoritos y los de las demás personas se vean acá, falta agregar <b>una regla en Firebase</b> (una sola vez).
+      Para que los favoritos se compartan entre ustedes (como en el Escáner), falta agregar <b>una regla en Firebase</b> (una sola vez).
       <div className="rules-box">
         <p className="small">
           Firebase (proyecto <b>appuestasclaude</b>) → <b>Firestore Database</b> → pestaña <b>Reglas</b>.

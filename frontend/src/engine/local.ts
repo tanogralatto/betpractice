@@ -141,7 +141,7 @@ const ALWAYS_ALL = "cr:siempre-todas"; // "no volver a preguntar"
 let armed = false;
 
 async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
-  if (!pubDone && cloud.user && repo.mode === "api") schedulePublish(5000);
+  if (!pubDone && cloud.user && repo.mode === "api") { schedulePublish(5000); void importShared().catch(() => false); }
   if (req.fetch || req.load_all) armed = true;
   await loadDay(req.date, false, !armed);
   const p = getProfile(req.profile_id);
@@ -289,6 +289,8 @@ export interface FavSnap {
   tg?: { checked_at: number; found: boolean; odd: number | null; minute: number | null;
     result: "won" | "lost" | "push" | "pending" | null; doubtful: boolean; estimated: boolean } | null;
   updated_at?: number;
+  /** lo agregó otra persona (lista compartida) */
+  added_by?: string;
 }
 const FAVS = "cr:favoritos", DELETED = "cr:favoritos-borrados";
 const favMap = () => LS.get<Record<string, FavSnap>>(FAVS, {});
@@ -392,21 +394,50 @@ export const telegramAvailable = () => repo.mode === "api" && !!cloud.user;
 export interface FavoritesResponse {
   rows: Row[]; markets: string[]; stats: string[]; streaks: string[];
   saved: Record<number, FavSnap>; history: FavSnap[]; missing: FavSnap[]; loading: number;
-  /** próximos que marcaron las demás personas (no están en mis favoritos ni van a mi historial) */
-  others: Record<number, OtherFav>;
+
 }
 
 /** Próximos (recalculados con el perfil activo) e historial de los ya terminados. */
-// Favoritos de las demás personas (lista compartida), para mostrarlos en Próximos. Se relee cada 1 min.
-export interface OtherFav { who: string[]; fav: SharedFav }
-let othersCache: { t: number; list: SharedFav[] | null } = { t: 0, list: null };
-async function othersFavs(): Promise<SharedFav[]> {
-  if (repo.mode !== "api" || !cloud.user) return [];
-  if (Date.now() - othersCache.t > 60_000) othersCache = { t: Date.now(), list: await listSharedFavs() };
-  return (othersCache.list ?? []).filter((x) => x.by !== cloud.user!.uid);
+// Lista compartida (como ⭐ Favoritos del Escáner): lo que agrega o quita cualquiera de las personas
+// habilitadas se agrega o quita también acá. Cada uno conserva solo su monto apostado y su cuota tomada.
+let sharedRead = 0;
+async function importShared(force = false): Promise<boolean> {
+  if (repo.mode !== "api" || !cloud.user) return false;
+  if (!force && Date.now() - sharedRead < 60_000) return false;
+  sharedRead = Date.now();
+  const list = await listSharedFavs();
+  if (!list) return false;
+  const uid = cloud.user.uid, f = favMap(), del = LS.get<Record<string, number>>(DELETED, {});
+  // por partido, lo más reciente de las demás personas
+  const last = new Map<number, SharedFav>();
+  for (const x of list) {
+    if (x.by === uid) continue;
+    const cur = last.get(x.id);
+    if (!cur || x.t > cur.t) last.set(x.id, x);
+  }
+  let changed = false;
+  for (const [id, x] of last) {
+    const mine = f[id];
+    const mineT = mine ? (mine.updated_at ?? Date.parse(mine.saved_at)) : 0;
+    if (x.deleted) {
+      // lo quitó otra persona después de que lo tuve: se quita (lo terminado queda en el historial)
+      if (mine && !mine.result && x.t > mineT) { delete f[id]; del[id] = x.t; changed = true; }
+      continue;
+    }
+    if (mine || (del[id] ?? 0) >= x.t) continue; // ya lo tengo, o lo quité yo después
+    f[id] = {
+      id, date: x.date, kickoff: x.kickoff, league: x.league, country: x.country, home: x.home, away: x.away,
+      saved_at: x.saved_at, market: x.market, real: x.real, book: x.book, bookmaker: x.bookmaker, value: x.value,
+      stake: null, odds_taken: x.book, result: x.result ?? null, added_by: x.name, updated_at: x.t,
+    };
+    changed = true;
+  }
+  if (changed) { LS.set(DELETED, del); saveFavs(f); }
+  return changed;
 }
 
 async function favorites(): Promise<FavoritesResponse> {
+  await importShared().catch(() => false);
   const f = favMap();
   const pending = Object.values(f).filter((x) => !x.result);
   await Promise.all([...new Set(pending.map((x) => x.date))].map((d) => loadDay(d).catch(() => undefined)));
@@ -428,22 +459,7 @@ async function favorites(): Promise<FavoritesResponse> {
   const markets = p.fav_markets, stats = p.fav_stats.slice(0, 3), streaks = p.fav_streaks.slice(0, 3);
   const bookmaker = p.fav_bookmakers[0] || BEST;
   const upcoming = Object.values(f).filter((x) => !x.result);
-  // favoritos de las demás personas por jugarse (los que ya están en los míos no se repiten)
-  const others: Record<number, OtherFav> = {};
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: AF.TZ });
-  for (const x of await othersFavs().catch(() => [])) {
-    if (x.result || x.date < today) continue;
-    const o = others[x.id] ?? { who: [], fav: x };
-    if (!o.who.includes(x.name)) o.who.push(x.name);
-    others[x.id] = o;
-  }
-  await Promise.all([...new Set(Object.values(others).map((o) => o.fav.date))].map((d) => loadDay(d).catch(() => undefined)));
-  for (const id of Object.keys(others).map(Number)) {
-    const m = repo.matches.get(id);
-    if (m && finished(m)) delete others[id];
-  }
-  const otherUp: FavSnap[] = Object.values(others).filter((o) => !f[o.fav.id]).map((o) => ({ ...o.fav, country: o.fav.country }));
-  const found = [...upcoming, ...otherUp].map((x) => repo.matches.get(x.id)).filter((m): m is MatchData => !!m);
+  const found = upcoming.map((x) => repo.matches.get(x.id)).filter((m): m is MatchData => !!m);
   const extra = extraSeasons(p);
   const leagues = [...new Set(found.map((m) => m.leagueId))];
   await warmFromCache(leagues, extra);
@@ -455,7 +471,7 @@ async function favorites(): Promise<FavoritesResponse> {
   return {
     rows, markets, stats, streaks, saved: f as unknown as Record<number, FavSnap>,
     history: Object.values(f).filter((x) => x.result).sort((a, b) => b.kickoff.localeCompare(a.kickoff)),
-    missing: [...upcoming, ...otherUp].filter((x) => !repo.matches.has(x.id)), loading: repo.loading.size, others,
+    missing: upcoming.filter((x) => !repo.matches.has(x.id)), loading: repo.loading.size,
   };
 }
 
