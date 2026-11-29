@@ -63,15 +63,26 @@ export function CheckList({ items, value, onChange, max }: { items: Named[]; val
   );
 }
 
+const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
 export function LeagueTree({ tree, value, onChange }: { tree: LeagueNode[]; value: number[]; onChange: (v: number[]) => void }) {
   const set = new Set(value);
+  const [q, setQ] = useState("");
+  // buscador: si coincide el país se ven todas sus ligas; si no, solo las ligas que coinciden
+  const nq = norm(q.trim());
+  const shown = !nq ? tree : tree
+    .map((c) => (norm(c.country).includes(nq) ? c : { ...c, leagues: c.leagues.filter((l) => norm(l.name).includes(nq)) }))
+    .filter((c) => c.leagues.length);
   return (
-    <div className="tree">
+    <div className="tree-wrap">
+      <input className="search tree-search" placeholder="🔍 Buscar país o liga…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="row-between">
         <span className="muted small">{value.length ? `${value.length} ligas` : "Todas las ligas"}</span>
         <button className="link" onClick={() => onChange([])}>Limpiar todo</button>
       </div>
-      {tree.map((c) => {
+    <div className="tree">
+      {nq && !shown.length && <div className="muted small">No hay ligas con «{q.trim()}».</div>}
+      {shown.map((c) => {
         const ids = c.leagues.map((l) => l.id);
         const all = ids.every((id) => set.has(id));
         const some = ids.some((id) => set.has(id));
@@ -92,6 +103,7 @@ export function LeagueTree({ tree, value, onChange }: { tree: LeagueNode[]; valu
           </div>
         );
       })}
+    </div>
     </div>
   );
 }
