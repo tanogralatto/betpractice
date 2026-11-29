@@ -392,42 +392,18 @@ export const telegramAvailable = () => repo.mode === "api" && !!cloud.user;
 export interface FavoritesResponse {
   rows: Row[]; markets: string[]; stats: string[]; streaks: string[];
   saved: Record<number, FavSnap>; history: FavSnap[]; missing: FavSnap[]; loading: number;
+  /** próximos que marcaron las demás personas (no están en mis favoritos ni van a mi historial) */
+  others: Record<number, OtherFav>;
 }
 
 /** Próximos (recalculados con el perfil activo) e historial de los ya terminados. */
-/** «👥 Compartidos»: favoritos de todas las personas habilitadas, agrupados por partido. */
-export interface SharedGroup { id: number; fav: SharedFav; who: string[]; mine: boolean; inMine: boolean }
-async function sharedFavorites(): Promise<SharedGroup[] | null> {
-  if (repo.mode !== "api") return [];
-  await publishSharedFavs(Object.values(favMap())).then((ran) => { if (ran) pubDone = true; });
-  const list = await listSharedFavs();
-  if (!list) return null;
-  const mineIds = allFavoriteIds(), uid = cloud.user?.uid;
-  const by = new Map<number, SharedGroup>();
-  for (const x of list) {
-    const g = by.get(x.id) ?? { id: x.id, fav: x, who: [], mine: false, inMine: mineIds.has(x.id) };
-    const name = x.by === uid ? "vos" : x.name;
-    if (!g.who.includes(name)) g.who.push(name);
-    if (x.by === uid) g.mine = true;
-    if (!g.fav.result && x.result) g.fav = x; // el que tenga resultado
-    by.set(x.id, g);
-  }
-  return [...by.values()];
-}
-/** Pasa un partido de «Compartidos» a Mis partidos (sin monto: es tuyo desde ahora). */
-function addFromShared(s: SharedFav): Set<number> {
-  const f = favMap();
-  if (!f[s.id]) {
-    f[s.id] = {
-      id: s.id, date: s.date, kickoff: s.kickoff, league: s.league, country: s.country, home: s.home, away: s.away,
-      saved_at: new Date().toISOString(), market: s.market, real: s.real, book: s.book, bookmaker: s.bookmaker, value: s.value,
-      stake: null, odds_taken: s.book, result: s.result ?? null, updated_at: Date.now(),
-    };
-    const d = LS.get<Record<string, number>>(DELETED, {});
-    if (d[s.id]) { delete d[s.id]; LS.set(DELETED, d); }
-    saveFavs(f);
-  }
-  return allFavoriteIds();
+// Favoritos de las demás personas (lista compartida), para mostrarlos en Próximos. Se relee cada 1 min.
+export interface OtherFav { who: string[]; fav: SharedFav }
+let othersCache: { t: number; list: SharedFav[] | null } = { t: 0, list: null };
+async function othersFavs(): Promise<SharedFav[]> {
+  if (repo.mode !== "api" || !cloud.user) return [];
+  if (Date.now() - othersCache.t > 60_000) othersCache = { t: Date.now(), list: await listSharedFavs() };
+  return (othersCache.list ?? []).filter((x) => x.by !== cloud.user!.uid);
 }
 
 async function favorites(): Promise<FavoritesResponse> {
@@ -452,7 +428,22 @@ async function favorites(): Promise<FavoritesResponse> {
   const markets = p.fav_markets, stats = p.fav_stats.slice(0, 3), streaks = p.fav_streaks.slice(0, 3);
   const bookmaker = p.fav_bookmakers[0] || BEST;
   const upcoming = Object.values(f).filter((x) => !x.result);
-  const found = upcoming.map((x) => repo.matches.get(x.id)).filter((m): m is MatchData => !!m);
+  // favoritos de las demás personas por jugarse (los que ya están en los míos no se repiten)
+  const others: Record<number, OtherFav> = {};
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: AF.TZ });
+  for (const x of await othersFavs().catch(() => [])) {
+    if (x.result || x.date < today) continue;
+    const o = others[x.id] ?? { who: [], fav: x };
+    if (!o.who.includes(x.name)) o.who.push(x.name);
+    others[x.id] = o;
+  }
+  await Promise.all([...new Set(Object.values(others).map((o) => o.fav.date))].map((d) => loadDay(d).catch(() => undefined)));
+  for (const id of Object.keys(others).map(Number)) {
+    const m = repo.matches.get(id);
+    if (m && finished(m)) delete others[id];
+  }
+  const otherUp: FavSnap[] = Object.values(others).filter((o) => !f[o.fav.id]).map((o) => ({ ...o.fav, country: o.fav.country }));
+  const found = [...upcoming, ...otherUp].map((x) => repo.matches.get(x.id)).filter((m): m is MatchData => !!m);
   const extra = extraSeasons(p);
   const leagues = [...new Set(found.map((m) => m.leagueId))];
   await warmFromCache(leagues, extra);
@@ -464,7 +455,7 @@ async function favorites(): Promise<FavoritesResponse> {
   return {
     rows, markets, stats, streaks, saved: f as unknown as Record<number, FavSnap>,
     history: Object.values(f).filter((x) => x.result).sort((a, b) => b.kickoff.localeCompare(a.kickoff)),
-    missing: upcoming.filter((x) => !repo.matches.has(x.id)), loading: repo.loading.size,
+    missing: [...upcoming, ...otherUp].filter((x) => !repo.matches.has(x.id)), loading: repo.loading.size, others,
   };
 }
 
@@ -590,8 +581,6 @@ export const localApi = {
   favoriteIds,
   allFavoriteIds,
   toggleFavorite,
-  sharedFavorites,
-  addFromShared,
   deleteFavorite,
   setBet,
   favorites,

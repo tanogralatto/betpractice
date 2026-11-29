@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, Catalog, Row } from "../api";
-import type { FavSnap, FavoritesResponse, SharedGroup } from "../engine/local";
+import type { FavSnap, FavoritesResponse } from "../engine/local";
 import { access, sharedFavs } from "../data/cloud";
 import { FAVS_RULES } from "../components/SharedPanel";
 import MatchList from "../components/MatchList";
@@ -198,7 +198,7 @@ function History({ items, catalog }: { items: FavSnap[]; catalog: Catalog }) {
 }
 
 export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; onCount: (n: number) => void }) {
-  const [tab, setTab] = useState<"next" | "hist" | "shared">("next");
+  const [tab, setTab] = useState<"next" | "hist">("next");
   const [data, setData] = useState<FavoritesResponse | null>(null);
   const [err, setErr] = useState("");
   const [tick, setTick] = useState(0);
@@ -223,9 +223,25 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
 
   const extra = (r: Row) => {
     const s = data?.saved[r.id];
+    const o = data?.others[r.id];
+    if (!s && o) {
+      // favorito de otra persona: tocando ☆ pasa a los míos
+      const x = o.fav;
+      return (
+        <div className="fav-extra">
+          <span className="fav-other">⭐ Lo marcó {o.who.join(", ")}</span>
+          <span className="muted">
+            {fmtSaved(x.saved_at)}{x.market ? ` · ${mName(x.market)}` : ""}: Real <b>{x.real?.toFixed(2) ?? "—"}</b> · Casa <b>{x.book?.toFixed(2) ?? "—"}</b>
+            {x.value != null && <> · <span className={x.value > 0 ? "pos" : "neg"}>{pct(x.value)}</span></>}
+          </span>
+          <span className="muted small">Tocá ☆ para pasarlo a tus partidos</span>
+        </div>
+      );
+    }
     if (!s) return null;
     return (
       <div className="fav-extra">
+        {o && <span className="fav-other">⭐ También lo marcó {o.who.join(", ")}</span>}
         <span className="muted">
           Guardado {fmtSaved(s.saved_at)}{s.market ? ` · ${mName(s.market)}` : ""}: Real <b>{s.real?.toFixed(2) ?? "—"}</b> · Casa <b>{s.book?.toFixed(2) ?? "—"}</b>
           {s.value != null && <> · <span className={s.value > 0 ? "pos" : "neg"}>{pct(s.value)}</span></>}
@@ -243,11 +259,12 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
     <div className="favorites">
       <div className="row-between">
         <h2>★ Mis partidos</h2>
-        <Tabs value={tab} onChange={setTab} items={[["next", `Próximos (${data ? data.rows.length + data.missing.length : 0})`], ["hist", `Historial (${data?.history.length ?? 0})`], ["shared", "👥 Compartidos"]]} />
+        <Tabs value={tab} onChange={setTab} items={[["next", `Próximos (${data ? data.rows.length + data.missing.length : 0})`], ["hist", `Historial (${data?.history.length ?? 0})`]]} />
       </div>
       {err && <div className="error">{err}</div>}
       {tab === "next" && (
         <>
+          {sharedFavs.disabled && access.state === "owner" && <FavsRules />}
           {!!data?.loading && <p className="muted">Bajando datos de API-Football…</p>}
           {data && !data.rows.length && !data.missing.length && (
             <div className="empty">No tenés partidos guardados por jugarse. En <b>Pre partido</b> tocá la estrella ☆ de un partido para guardarlo acá.
@@ -257,7 +274,7 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
             <section key={d}>
               <h3 className="fav-day">{fmtDay(d)}</h3>
               <MatchList rows={data!.rows.filter((r) => r.kickoff.startsWith(d))} markets={data!.markets} stats={data!.stats} streaks={data!.streaks}
-                catalog={catalog} isFav={() => true} onFav={toggle} onTeams={setTeamsRow} onSample={setSampleRow} extra={extra} empty="" />
+                catalog={catalog} isFav={(id) => !!data?.saved[id]} onFav={toggle} onTeams={setTeamsRow} onSample={setSampleRow} extra={extra} empty="" />
             </section>
           ))}
           {!!data?.missing.length && (
@@ -266,83 +283,30 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
         </>
       )}
       {tab === "hist" && data && <History items={data.history} catalog={catalog} />}
-      {tab === "shared" && <Shared catalog={catalog} onAdded={refresh} />}
       {teamsRow && <TeamMatchesModal row={teamsRow} markets={data?.markets ?? []} profileId={null} catalog={catalog} onClose={() => setTeamsRow(null)} />}
       {sampleRow && <SampleModal row={sampleRow} markets={data?.markets ?? []} profileId={null} catalog={catalog} onClose={() => setSampleRow(null)} />}
     </div>
   );
 }
 
-/** «👥 Compartidos»: los favoritos de todas las personas habilitadas (sin montos apostados). */
-function Shared({ catalog, onAdded }: { catalog: Catalog; onAdded: () => void }) {
-  const [list, setList] = useState<SharedGroup[] | null | undefined>(undefined);
-  const [tick, setTick] = useState(0);
+
+/** Aviso para el dueño: falta la regla de Firebase para compartir los favoritos. */
+function FavsRules() {
   const [copied, setCopied] = useState(false);
-  useEffect(() => { api.sharedFavorites().then(setList).catch(() => setList(null)); }, [tick]);
-  const mName = (k: string | null) => catalog.markets.find((m) => m.key === k)?.name ?? k ?? "";
-  if (list === undefined) return <p className="muted">Cargando…</p>;
-  if (list === null) {
-    const isOwner = access.state === "owner";
-    return (
-      <div className="notice">
-        {sharedFavs.disabled
-          ? <>Para ver los favoritos de los dos {isOwner ? "falta agregar una regla en Firebase (abajo)." : "el dueño tiene que agregar una regla en Firebase."}</>
-          : <>Entrá con Google (⚙ Ajustes) para ver los favoritos compartidos.</>}
-        {isOwner && sharedFavs.disabled && (
-          <div className="rules-box">
-            <p className="small">
-              <b>Una sola vez:</b> Firebase (proyecto <b>appuestasclaude</b>) → <b>Firestore Database</b> → pestaña <b>Reglas</b>.
-              Pegá este texto <b>justo debajo del bloque <code>match /cuotasreales_cache/{"{key}"}</code></b> (el que agregaste para los datos
-              compartidos), sin borrar nada, y tocá <b>Publicar</b>. Después recargá betpractice.
-            </p>
-            <pre>{FAVS_RULES}</pre>
-            <button onClick={async () => { try { await navigator.clipboard.writeText(FAVS_RULES); setCopied(true); } catch { setCopied(false); } }}>
-              {copied ? "✔ Copiado" : "Copiar regla"}
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
-  const now = new Date().toISOString().slice(0, 10);
-  const next = list.filter((g) => !g.fav.result && g.fav.date >= now).sort((a, b) => a.fav.kickoff.localeCompare(b.fav.kickoff));
-  const done = list.filter((g) => !next.includes(g)).sort((a, b) => b.fav.kickoff.localeCompare(a.fav.kickoff)).slice(0, 100);
-  const table = (rows: SharedGroup[], finished: boolean) => (
-    <div className="table-scroll">
-      <table className="grid compact hist-table">
-        <thead><tr><th>Fecha</th><th className="l">Partido</th><th>Mercado</th><th>Real</th><th>Casa</th>{finished && <th>Resultado</th>}<th className="l">Lo marcó</th><th></th></tr></thead>
-        <tbody>
-          {rows.map((g) => {
-            const x = g.fav;
-            return (
-              <tr key={g.id}>
-                <td>{fmtShort(x.date)} <span className="muted small">{x.kickoff.slice(11, 16)}</span></td>
-                <td className="l wrap">{x.home} vs {x.away}<span className="muted small"> · {x.league}</span></td>
-                <td className="small">{mName(x.market)}</td>
-                <td className="c">{x.real?.toFixed(2) ?? "—"}</td>
-                <td className="c">{x.book?.toFixed(2) ?? "—"}</td>
-                {finished && (
-                  <td className="c">{x.result ? <>{x.result.ft[0]}-{x.result.ft[1]} <span className="muted">({x.result.ht[0]}-{x.result.ht[1]})</span> {x.result.hit === true ? "✅" : x.result.hit === false ? "❌" : ""}</> : "—"}</td>
-                )}
-                <td className="l small">⭐ {g.who.join(", ")}</td>
-                <td>
-                  {g.inMine ? <span className="muted small">En mis partidos</span>
-                    : <button className="small" onClick={() => { api.addFromShared(x); setTick((t) => t + 1); onAdded(); }}>＋ A mis partidos</button>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
   return (
-    <div>
-      <p className="muted small">Los partidos que marcó cualquiera de ustedes con ⭐ (sin lo que apostó cada uno). Con «＋ A mis partidos» lo pasás a tu lista.</p>
-      <h3 className="fav-day">Próximos ({next.length})</h3>
-      {next.length ? table(next, false) : <div className="empty">No hay partidos compartidos por jugarse.</div>}
-      <h3 className="fav-day">Terminados ({done.length})</h3>
-      {done.length ? table(done, true) : <div className="empty">Todavía no hay partidos compartidos terminados.</div>}
+    <div className="notice">
+      Para que tus favoritos y los de las demás personas se vean acá, falta agregar <b>una regla en Firebase</b> (una sola vez).
+      <div className="rules-box">
+        <p className="small">
+          Firebase (proyecto <b>appuestasclaude</b>) → <b>Firestore Database</b> → pestaña <b>Reglas</b>.
+          Pegá este texto <b>justo debajo del bloque <code>match /cuotasreales_cache/{"{key}"}</code></b>, sin borrar nada,
+          tocá <b>Publicar</b> y recargá betpractice.
+        </p>
+        <pre>{FAVS_RULES}</pre>
+        <button onClick={async () => { try { await navigator.clipboard.writeText(FAVS_RULES); setCopied(true); } catch { setCopied(false); } }}>
+          {copied ? "✔ Copiado" : "Copiar regla"}
+        </button>
+      </div>
     </div>
   );
 }
