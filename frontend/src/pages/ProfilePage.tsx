@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Catalog, CriteriaProfile, CriterionCfg, LeagueNode, ROLE_LABEL, SEASONS_LABEL, SubKind, UserProfile } from "../api";
 import { CRITERION_KINDS, ESCANER_ITEMS } from "../engine/criteria";
+import { WhichMatches } from "../components/EscanerCard";
 import { CheckList, LeagueTree, Section, Tabs } from "../components/common";
 import MarketPicker from "../components/MarketPicker";
 
@@ -130,6 +131,7 @@ function CriteriaSection({ selected, onSelect }: { selected: number | null; onSe
         Como en el Escáner: cada criterio mira un tramo de partidos anteriores y cuenta cuántas veces se dio el <b>mercado principal</b>.
         Cumple si tiene al menos esos aciertos con esos partidos válidos. En Pre partido se ve el promedio y se puede filtrar y ordenar.
       </p>
+      <WhichMatches />
       {err && <div className="error">{err}</div>}
       {msg && <div className="ok-msg">{msg}</div>}
       <div className="sub-table"><table className="grid compact">

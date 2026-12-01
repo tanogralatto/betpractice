@@ -318,3 +318,8 @@ button.chip { font: inherit; color: var(--text); }
 @media (max-width: 700px) { .tc-cols { grid-template-columns: 1fr; } }
 
 .fav-profiles { margin: 4px 0 10px; align-items: center; }
+
+.which-matches { margin: 8px 0; font-size: 13px; }
+.which-matches summary { cursor: pointer; color: var(--accent); }
+.which-matches table { margin-top: 6px; }
+.which-matches td { vertical-align: top; white-space: normal; }
