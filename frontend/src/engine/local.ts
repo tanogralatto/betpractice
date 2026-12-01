@@ -12,7 +12,8 @@ import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
 import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, listSharedPresets, publishSharedFavs, publishSharedPresets, unfollowInTelegram } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
-import { confirmLeagueType, h2hGames, isCup, loadLeagueSeasons, teamGames } from "../data/repo";
+import { confirmLeagueType, h2hGames, h2hKey, isCup, loadLeagueSeasons, teamGames, teamKey } from "../data/repo";
+import { hasCopy } from "../data/tiered";
 import { evalCriteria, escanerDefault, teamCard } from "./criteria";
 import type { CriteriaProfile, EscanerCard } from "../api";
 import { warmFromCache } from "../data/repo";
@@ -90,6 +91,22 @@ async function escanerCard(id: number, profileId: number | null, market: string)
     away: teamCard(repo.teams.get(m.awayId) ?? "Visita", "visita", m.awayId, ms(m.awayId), mk),
     scope: cup ? `solo ${lg} · últimas 5 temporadas` : `solo ${lg} · temporada actual + anterior`,
   };
+}
+
+/** Cuántas consultas gastaría «Analizar como el Escáner» con estos partidos: solo cuenta lo que no está
+ *  guardado en este dispositivo ni en la nube compartida (lo que bajó cualquiera de ustedes). */
+async function estimateExact(ids: number[]): Promise<number> {
+  const keys = new Map<string, number>();
+  for (const id of ids) {
+    const m = repo.matches.get(id);
+    if (!m || exact.has(id)) continue;
+    for (const k of [teamKey(m.homeId), teamKey(m.awayId), h2hKey(m.homeId, m.awayId)]) keys.set(k.key, k.ttl);
+  }
+  const list = [...keys];
+  let missing = 0;
+  for (let i = 0; i < list.length; i += 20)
+    missing += (await Promise.all(list.slice(i, i + 20).map(([k, ttl]) => hasCopy(k, ttl).catch(() => false)))).filter((x) => !x).length;
+  return missing;
 }
 
 /** Baja (o toma de lo guardado) los datos exactos de estos partidos. Devuelve cuántos quedaron listos. */
@@ -377,7 +394,11 @@ export interface FavSnap {
   updated_at?: number;
   /** lo agregó otra persona (lista compartida) */
   added_by?: string;
+  /** perfil con el que se marcó (para separar los métodos en Mis partidos) y criterios de ese momento */
+  profile?: string;
+  crit?: { avg: number | null; pass: boolean; exact: boolean; weak?: boolean } | null;
 }
+const OLD_PROFILE = "GOL 1er TIEMPO"; // los favoritos de antes de las etiquetas
 const FAVS = "cr:favoritos", DELETED = "cr:favoritos-borrados";
 const favMap = () => LS.get<Record<string, FavSnap>>(FAVS, {});
 // Mis favoritos también se publican en «👥 Compartidos» (sin monto ni cuota tomada).
@@ -420,7 +441,7 @@ function markDeleted(id: number) {
   LS.set(DELETED, d);
 }
 /** Agrega o quita un partido de Mis partidos. Al agregarlo guarda las cuotas de ese momento. */
-function toggleFavorite(r: Row, market?: string): Set<number> {
+function toggleFavorite(r: Row, market?: string, profile?: string): Set<number> {
   const f = favMap();
   if (f[r.id]) {
     const was = f[r.id];
@@ -433,6 +454,8 @@ function toggleFavorite(r: Row, market?: string): Set<number> {
       home: r.home.name, away: r.away.name, saved_at: new Date().toISOString(), market: market ?? null,
       real: c?.real ?? null, real_n: c?.n, book: c?.book ?? null, bookmaker: c?.bookmaker ?? null, value: c?.value ?? null,
       stake: null, odds_taken: c?.book ?? null, result: null, updated_at: Date.now(),
+      profile: profile ?? getProfile(null).name,
+      crit: r.criteria ? { avg: r.criteria.avg, pass: r.criteria.pass, exact: r.criteria.exact, weak: r.criteria.weak } : null,
     };
     // Over 0,5 1T por jugarse: también al seguimiento de Telegram (⭐ Favoritos de la otra app)
     if ((market ?? TG_MARKET) === TG_MARKET && r.status === "NS" && repo.mode === "api" && cloud.user) {
@@ -531,6 +554,7 @@ async function importShared(force = false): Promise<boolean> {
       id, date: x.date, kickoff: x.kickoff, league: x.league, country: x.country, home: x.home, away: x.away,
       saved_at: x.saved_at, market: x.market, real: x.real, book: x.book, bookmaker: x.bookmaker, value: x.value,
       stake: null, odds_taken: x.book, result: x.result ?? null, added_by: x.name, updated_at: x.t,
+      profile: x.profile ?? OLD_PROFILE, crit: x.crit ?? null,
     };
     changed = true;
   }
@@ -541,6 +565,13 @@ async function importShared(force = false): Promise<boolean> {
 async function favorites(): Promise<FavoritesResponse> {
   await importShared().catch(() => false);
   const f = favMap();
+  // los de antes de las etiquetas de perfil pasan a «GOL 1er TIEMPO» (una sola vez)
+  if (!LS.get("cr:favs-perfil-migrado", false)) {
+    let n = 0;
+    for (const x of Object.values(f)) if (!x.profile) { x.profile = OLD_PROFILE; x.updated_at = Date.now(); n++; }
+    if (n) saveFavs(f);
+    LS.set("cr:favs-perfil-migrado", true);
+  }
   const pending = Object.values(f).filter((x) => !x.result);
   await Promise.all([...new Set(pending.map((x) => x.date))].map((d) => loadDay(d).catch(() => undefined)));
   // los que terminaron pasan al historial con su resultado
@@ -691,6 +722,7 @@ export const localApi = {
     return ok({ ok: true });
   },
   analyzeExact,
+  estimateExact,
   escanerCard,
   subprofiles: <T,>(k: SubKind) => ok(loadStore().subs[k] as unknown as T[]),
   createSub: <T,>(k: SubKind, b: any) => {

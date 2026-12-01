@@ -316,8 +316,11 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
               <div className="row crit-banner">
                 <span className="muted small">Criterios calculados con los partidos de cada liga{nFilters > 0 ? " (el análisis incluye también los que el filtro esconde)" : ""}.</span>
                 <button disabled={exacting} onClick={async () => {
-                  if (!confirm(`Analizar como el Escáner ${todo.length} partidos: usa los últimos partidos de cada equipo en todas las competiciones y el H2H. Puede gastar hasta ${todo.length * 3} consultas (menos si ya están guardados o los bajó tu amigo). ¿Seguir?`)) return;
-                  setExacting(true); setArmed(true);
+                  setExacting(true);
+                  // cuenta solo lo que falta: lo que ya bajó cualquiera de ustedes no gasta
+                  const need = await api.estimateExact(todo).catch(() => todo.length * 3);
+                  if (need > 0 && !confirm(`Analizar como el Escáner ${todo.length} partidos (últimos partidos de cada equipo en todas las competiciones y el H2H).\n\nVa a gastar unas ${need} consultas: lo demás ya está bajado (por vos o por tu amigo). ¿Seguir?`)) { setExacting(false); return; }
+                  setArmed(true);
                   try { await api.analyzeExact(todo); } finally { setExacting(false); setTick((x) => x + 1); }
                 }}>{exacting ? "Analizando…" : `Analizar como el Escáner (${todo.length})`}</button>
               </div>
@@ -335,7 +338,7 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
             </div>
           )}
           <MatchList rows={data?.rows ?? []} markets={markets} stats={stats} streaks={streaks} catalog={catalog}
-            isFav={(id) => favs.has(id)} onFav={(r) => { setFavs(api.toggleFavorite(r, markets[0])); onFavCount(api.favoriteIds().size); }}
+            isFav={(id) => favs.has(id)} onFav={(r) => { setFavs(api.toggleFavorite(r, markets[0], profile.name)); onFavCount(api.favoriteIds().size); }}
             onTeams={setTeamsRow} onSample={setSampleRow}
             profileId={profileId} onAnalyzed={() => { setArmed(true); setTick((x) => x + 1); }}
             empty={data ? "No hay partidos que cumplan los filtros para esta fecha." : ""} />

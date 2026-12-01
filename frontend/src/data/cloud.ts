@@ -413,6 +413,9 @@ export interface SharedFav {
   result: { ft: [number, number]; ht: [number | null, number | null]; hit: boolean | null } | null; t: number;
   /** true = lo quitó esta persona (para que se quite también a las demás) */
   deleted?: boolean;
+  /** perfil con el que se marcó y criterios de ese momento */
+  profile?: string;
+  crit?: { avg: number | null; pass: boolean; exact: boolean; weak?: boolean } | null;
 }
 type FavIn = Omit<SharedFav, "by" | "name" | "t" | "country" | "result"> & { country?: string; result?: SharedFav["result"] | null; updated_at?: number };
 const PUB = "cr:compartidos-publicado"; // id -> versión publicada (para no reescribir lo que no cambió)
@@ -437,6 +440,7 @@ export async function publishSharedFavs(favs: FavIn[]): Promise<boolean> {
         by: uid, name: myName(), id: f.id, date: f.date, kickoff: f.kickoff, league: f.league, country: f.country ?? "",
         home: f.home, away: f.away, market: f.market, real: f.real, book: f.book, bookmaker: f.bookmaker, value: f.value,
         saved_at: f.saved_at, result: f.result ? { ft: f.result.ft, ht: f.result.ht, hit: f.result.hit } : null, t: Date.now(),
+        profile: f.profile, crit: f.crit ?? null,
       };
       // sin campos undefined (Firestore no los acepta)
       await withTimeout(F.setDoc(F.doc(db, SHARED_FAVS, `${uid}_${k}`), JSON.parse(JSON.stringify(doc))), 10000, "compartidos");
