@@ -239,6 +239,18 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
     }
     refresh();
   };
+  /** 🗑 de la tarjeta: borra el partido de Favoritos (y del grupo ⭐ Favoritos de Telegram si estaba). */
+  const remove = async (s: FavSnap) => {
+    if (!confirm(`¿Eliminar ${s.home} vs ${s.away} de Favoritos?`)) return;
+    api.deleteFavorite(s.id);
+    const t = tg?.get(String(s.id));
+    if (t?.dests.includes("common")) {
+      await sendToTelegram({ id: s.id, kickoff: s.kickoff, home: s.home, away: s.away, league: s.league, country: s.country ?? "", profile: s.profile },
+        t.dests.filter((d: TgDest) => d !== "common"));
+      setTgTick((x) => x + 1);
+    }
+    refresh();
+  };
   const profiles = useMemo(() => (data ? [...new Set(Object.values(data.saved).map((x) => x.profile ?? "Sin perfil"))].sort() : []), [data]);
   const inProf = (x?: FavSnap) => !prof || (x?.profile ?? "Sin perfil") === prof;
   const rows = useMemo(() => (data ? data.rows.filter((r) => inProf(data.saved[r.id])) : []), [data, prof]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -297,11 +309,16 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
             <section key={d}>
               <h3 className="fav-day">{fmtDay(d)}</h3>
               <MatchList rows={rows.filter((r) => r.kickoff.startsWith(d))} markets={data!.markets} stats={data!.stats} streaks={data!.streaks}
-                catalog={catalog} isFav={() => true} onFav={toggle} onTeams={setTeamsRow} onSample={setSampleRow} extra={extra} empty="" />
+                catalog={catalog} isFav={() => true} onFav={toggle} onDelete={(r) => { const s = data?.saved[r.id]; if (s) remove(s); }} onTeams={setTeamsRow} onSample={setSampleRow} extra={extra} empty="" />
             </section>
           ))}
           {!!data?.missing.filter((m) => inProf(m)).length && (
-            <div className="muted small">Sin datos por ahora: {data.missing.filter((m) => inProf(m)).map((m) => `${m.home} vs ${m.away} (${m.date})`).join(" · ")}</div>
+            <div className="muted small">Sin datos por ahora:{" "}
+              {data.missing.filter((m) => inProf(m)).map((m) => (
+                <span key={m.id} className="missing-fav">{m.home} vs {m.away} ({m.date})
+                  <button className="ghost trash" title="Eliminar de Favoritos" onClick={() => remove(m)}>🗑</button></span>
+              ))}
+            </div>
           )}
         </>
       )}
