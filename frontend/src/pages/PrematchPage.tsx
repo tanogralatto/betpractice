@@ -43,6 +43,9 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   const [loadAll, setLoadAll] = useState<boolean | "always">(false);
   const [refreshing, setRefreshing] = useState(false);
   const [exacting, setExacting] = useState(false);
+  // por jugar / en juego / terminados (se recuerda)
+  const [phase, setPhaseState] = useState<"" | "ns" | "live" | "ft">(() => { try { return (localStorage.getItem("cr:estado") as any) ?? ""; } catch { return ""; } });
+  const setPhase = (v: "" | "ns" | "live" | "ft") => { setPhaseState(v); try { localStorage.setItem("cr:estado", v); } catch { /* nada */ } };
   // no se consulta la API hasta que el usuario elige ligas o toca ↻ Actualizar
   const [armed, setArmed] = useState(false);
   const pickLeagues = (l: number[]) => { setArmed(true); setLeagues(l); };
@@ -89,13 +92,13 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   useEffect(() => {
     setLoading(true);
     const t = setTimeout(() => {
-      api.prematch({ date, profile_id: profileId, leagues, markets, stats, streaks, bookmaker, hide_without_odds: hide, sort, filters, load_all: loadAll, fetch: armed })
+      api.prematch({ date, profile_id: profileId, leagues, markets, stats, streaks, bookmaker, hide_without_odds: hide, sort, filters, load_all: loadAll, fetch: armed, phase })
         .then((d) => { setData(d); setErr(""); })
         .catch((e) => setErr(e.message))
         .finally(() => setLoading(false));
     }, 150);
     return () => clearTimeout(t);
-  }, [date, profileId, leagues, markets, stats, streaks, bookmaker, hide, sort, filters, tick, loadAll, armed]);
+  }, [date, profileId, leagues, markets, stats, streaks, bookmaker, hide, sort, filters, tick, loadAll, armed, phase]);
 
   const mName = useMemo(() => Object.fromEntries(catalog.markets.map((m) => [m.key, m.name])), [catalog]);
   const bkName = (k: string | null) => catalog.bookmakers.find((b) => b.key === k)?.name ?? "";
@@ -110,12 +113,12 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   const toggleCountry = (ids: number[]) =>
     pickLeagues(countryOn(ids) ? leagues.filter((id) => !ids.includes(id)) : [...new Set([...leagues, ...ids])]);
 
-  const presetConfig = () => ({ leagues, markets, stats, streaks, bookmaker, hide_without_odds: hide, sort, filters });
+  const presetConfig = () => ({ leagues, markets, stats, streaks, bookmaker, hide_without_odds: hide, sort, filters, phase });
   useEffect(() => setPresetSaved(null), [leagues, markets, stats, streaks, bookmaker, hide, sort, filters, presetSel]);
   const loadPreset = (p: Preset) => {
     const c = p.config;
     pickLeagues(c.leagues ?? []); setMarkets(c.markets ?? []); setStats(c.stats ?? []); setStreaks(c.streaks ?? []);
-    setBookmaker(c.bookmaker ?? "best"); setHide(!!c.hide_without_odds); setSort(c.sort ?? "time"); setFilters(c.filters ?? {});
+    setBookmaker(c.bookmaker ?? "best"); setHide(!!c.hide_without_odds); setSort(c.sort ?? "time"); setFilters(c.filters ?? {}); setPhase(c.phase ?? "");
   };
   const favBookmakers = [...profile.fav_bookmakers, ...catalog.bookmakers.map((b) => b.key).filter((k) => !profile.fav_bookmakers.includes(k))];
 
@@ -148,6 +151,14 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
               🌍 Países <b>{data.countries.length}</b> {countriesOpen ? "▴" : "▾"}
             </button>
           )}
+        </div>
+        <div className="chips phase-chips" title="Estado del partido">
+          {([["ns", "⏳ Por jugar"], ["live", "🔴 En juego"], ["ft", "✔ Terminados"]] as const).map(([k, label]) => (
+            <span key={k} className={`chip ${phase === k ? "on" : ""}`} onClick={() => setPhase(phase === k ? "" : k)}
+              title={phase === k ? "Tocá de nuevo para ver todos" : ""}>
+              {label} <b>{data?.phase_counts?.[k] ?? 0}</b>
+            </span>
+          ))}
         </div>
       </div>
       {countriesOpen && !!data?.countries.length && (
