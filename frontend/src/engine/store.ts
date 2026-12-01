@@ -1,13 +1,16 @@
 /** Perfiles, sub-perfiles y presets guardados en el navegador (localStorage). */
 import { LS } from "../data/storage";
-import type { PpgProfile, Preset, RealOddsProfile, SeasonProfile, SubKind, UserProfile } from "../api";
+import type { CriteriaProfile, PpgProfile, Preset, RealOddsProfile, SeasonProfile, SubKind, UserProfile } from "../api";
+import { escanerDefault } from "./criteria";
 
 type Sub = RealOddsProfile | PpgProfile | SeasonProfile;
 export interface StoreData {
   version: 1;
   nextId: number;
-  profiles: Omit<UserProfile, "real_odds_profile" | "ppg_profile" | "stats_profile" | "streaks_profile">[];
+  profiles: Omit<UserProfile, "real_odds_profile" | "ppg_profile" | "stats_profile" | "streaks_profile" | "criteria_profile">[];
   subs: Record<SubKind, Sub[]>;
+  /** criterios del método Escáner (se agregó después: en guardados viejos puede faltar) */
+  criteria?: CriteriaProfile[];
   presets: Preset[];
 }
 
@@ -38,11 +41,12 @@ export function defaults(): StoreData {
     },
     profiles: [{
       id: 10, name: "GOL 1er TIEMPO", is_active: true,
-      real_odds_profile_id: 1, ppg_profile_id: 4, stats_profile_id: 6, streaks_profile_id: 8,
+      real_odds_profile_id: 1, ppg_profile_id: 4, stats_profile_id: 6, streaks_profile_id: 8, criteria_profile_id: 11,
       fav_leagues: [], fav_markets: ["ou_ht_over_0_5"], fav_stats: ["goals_total"],
       fav_streaks: ["ht_over_0_5", "ht_under_0_5"], fav_bookmakers: ["best", "bet365", "pinnacle", "1xbet"],
     }],
     presets: [],
+    criteria: [escanerDefault(11)],
   };
 }
 
@@ -54,7 +58,11 @@ export function load(): StoreData {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw) as StoreData;
-      if (d.version === 1 && d.profiles?.length) return (mem = d);
+      if (d.version === 1 && d.profiles?.length) {
+        // guardados de antes de los criterios: se agrega «Escáner estándar» (no se asigna a ningún perfil)
+        if (!Array.isArray(d.criteria)) d.criteria = [escanerDefault(d.nextId++)];
+        return (mem = d);
+      }
     }
   } catch { /* navegador sin almacenamiento: se usa memoria */ }
   return (mem = defaults());

@@ -39,6 +39,7 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   const [tick, setTick] = useState(0); // llegan datos nuevos (historiales, cuotas)
   const [loadAll, setLoadAll] = useState<boolean | "always">(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [exacting, setExacting] = useState(false);
   // no se consulta la API hasta que el usuario elige ligas o toca ↻ Actualizar
   const [armed, setArmed] = useState(false);
   const pickLeagues = (l: number[]) => { setArmed(true); setLeagues(l); };
@@ -218,6 +219,8 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
               <option value="value">Valor % (mayor primero)</option>
               <option value="real">Cuota real (menor primero)</option>
               <option value="book">Cuota de la casa (mayor primero)</option>
+              {profile.criteria_profile_id != null && <option value="crit_avg">Criterios: promedio descriptivo (mayor primero)</option>}
+              {profile.criteria_profile_id != null && <option value="crit_min">Criterios: criterio más bajo (mayor primero)</option>}
               {streaks.map((k) => (
                 <option key={k} value={`streak:${k}`}>Racha {catalog.streaks.find((s) => s.key === k)?.name ?? k} (mayor primero)</option>
               ))}
@@ -300,6 +303,19 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
           {data?.waiting && (
             <div className="notice">Elegí uno o varios países en <b>🌍 Países</b> para calcular cuotas y rachas.</div>
           )}
+          {data?.mode === "api" && data.rows.some((r) => r.criteria && !r.criteria.exact) && (() => {
+            const todo = data.rows.filter((r) => r.criteria && !r.criteria.exact);
+            return (
+              <div className="row crit-bar">
+                <span className="muted small">Criterios calculados con los partidos de cada liga.</span>
+                <button disabled={exacting} onClick={async () => {
+                  if (!confirm(`Analizar como el Escáner ${todo.length} partidos: usa los últimos partidos de cada equipo en todas las competiciones y el H2H. Puede gastar hasta ${todo.length * 3} consultas (menos si ya están guardados o los bajó tu amigo). ¿Seguir?`)) return;
+                  setExacting(true); setArmed(true);
+                  try { await api.analyzeExact(todo.map((r) => r.id)); } finally { setExacting(false); setTick((x) => x + 1); }
+                }}>{exacting ? "Analizando…" : `Analizar como el Escáner (${todo.length})`}</button>
+              </div>
+            );
+          })()}
           {!!data?.pending_leagues && (
             <div className="notice">
               Hay <b>{data.pending_leagues}</b> ligas que todavía no se bajaron. Bajarlas todas gasta ≈{data.pending_calls} consultas
@@ -314,6 +330,7 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
           <MatchList rows={data?.rows ?? []} markets={markets} stats={stats} streaks={streaks} catalog={catalog}
             isFav={(id) => favs.has(id)} onFav={(r) => { setFavs(api.toggleFavorite(r, markets[0])); onFavCount(api.favoriteIds().size); }}
             onTeams={setTeamsRow} onSample={setSampleRow}
+            onExact={async (r) => { setArmed(true); await api.analyzeExact([r.id]); setTick((x) => x + 1); }}
             empty={data ? "No hay partidos que cumplan los filtros para esta fecha." : ""} />
         </main>
       </div>

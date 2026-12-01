@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Catalog, Filters, Range } from "../api";
 import { Modal, RangeInput, Tabs } from "./common";
 
-type T = "markets" | "stats" | "streaks" | "misc";
+type T = "markets" | "stats" | "streaks" | "misc" | "criteria";
 
 export default function FiltersDialog({ catalog, markets, stats, streaks, value, onApply, onClose }: {
   catalog: Catalog; markets: string[]; stats: string[]; streaks: string[];
@@ -15,18 +15,18 @@ export default function FiltersDialog({ catalog, markets, stats, streaks, value,
   function set<S extends keyof Filters>(section: S, key: string, field: string, r: Range) {
     setF((prev) => {
       const next: any = { ...prev, [section]: { ...(prev[section] as any) } };
-      if (section === "misc") next.misc[field] = r;
+      if (section === "misc" || section === "criteria") next[section][field] = r;
       else next[section][key] = { ...(next[section][key] || {}), [field]: r };
       return next;
     });
   }
   const get = (section: keyof Filters, key: string, field: string): Range | undefined =>
-    section === "misc" ? (f.misc as any)?.[field] : (f[section] as any)?.[key]?.[field];
+    section === "misc" || section === "criteria" ? (f[section] as any)?.[field] : (f[section] as any)?.[key]?.[field];
 
   return (
     <Modal title="Añadir filtros" onClose={onClose} wide>
       <p className="muted small">Cada filtro es un rango “de … a …” (podés dejar un extremo vacío). Se muestran solo los partidos que cumplen todos.</p>
-      <Tabs value={tab} onChange={setTab} items={[["markets", "Mercado"], ["stats", "Estadísticas"], ["streaks", "Rachas"], ["misc", "Varios"]]} />
+      <Tabs value={tab} onChange={setTab} items={[["markets", "Mercado"], ["stats", "Estadísticas"], ["streaks", "Rachas"], ["misc", "Varios"], ["criteria", "Criterios"]]} />
       <div className="filters-body">
         {tab === "markets" && (markets.length ? markets.map((k) => (
           <fieldset key={k}>
@@ -53,6 +53,17 @@ export default function FiltersDialog({ catalog, markets, stats, streaks, value,
             <RangeInput label="Cualquiera de los dos" step={1} value={get("streaks", k, "any")} onChange={(r) => set("streaks", k, "any", r)} />
           </fieldset>
         )) : <p className="muted">Elegí rachas en el panel izquierdo.</p>)}
+        {tab === "criteria" && (
+          <fieldset>
+            <legend>Criterios (método Escáner)</legend>
+            <p className="muted small">Se calculan sobre el mercado principal con los criterios del perfil (se editan en <b>Perfil → Criterios</b>).
+              El promedio descriptivo es el promedio de los % de los criterios activos; no es una probabilidad.</p>
+            <label className="switch"><input type="checkbox" checked={!!f.criteria?.pass}
+              onChange={(e) => setF((prev) => ({ ...prev, criteria: { ...(prev.criteria ?? {}), pass: e.target.checked || undefined } }))} /> Cumple todos los criterios activos</label>
+            <RangeInput label="Promedio descriptivo %" step={1} value={get("criteria", "", "avg")} onChange={(r) => set("criteria", "", "avg", r)} />
+            <RangeInput label="Criterio más bajo %" step={1} value={get("criteria", "", "min")} onChange={(r) => set("criteria", "", "min", r)} />
+          </fieldset>
+        )}
         {tab === "misc" && (
           <fieldset>
             <legend>Varios</legend>
@@ -76,5 +87,8 @@ export function countFilters(f: Filters): number {
   for (const sec of ["markets", "stats", "streaks"] as const)
     for (const v of Object.values((f as any)[sec] || {})) for (const r of Object.values(v as any)) if (has(r as Range)) n++;
   for (const r of Object.values(f.misc || {})) if (has(r as Range)) n++;
+  if (f.criteria?.pass) n++;
+  if (has(f.criteria?.avg)) n++;
+  if (has(f.criteria?.min)) n++;
   return n;
 }

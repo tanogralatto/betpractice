@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
-import type { Catalog, Row } from "../api";
+import { ReactNode, useState } from "react";
+import type { Catalog, CriteriaRow, Row } from "../api";
 import Flag from "./Flag";
+import { Modal } from "./common";
 
 const fmt = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? "—" : v.toFixed(d));
 
@@ -15,18 +16,63 @@ export function BookTag({ bk, name }: { bk: string | null; name: string }) {
   return <span className={`bk-tag bk-${bk}`} title={name}>{BOOK_TAG[bk] ?? bk}</span>;
 }
 
+/** Color del promedio, como en el Escáner: ≥85 muy alto, ≥70 alto, ≥55 medio, menos bajo. */
+export const critBand = (p: number | null) => (p === null ? "h0" : p >= 85 ? "h4" : p >= 70 ? "h3" : p >= 55 ? "h2" : "h1");
+const DOT: Record<string, string> = { ok: "●", no: "○", ne: "◌", off: "·" };
+const STATUS: Record<string, string> = { ok: "Cumple", no: "No cumple", ne: "No evaluable", off: "Inactivo" };
+
+/** Detalle de los criterios de un partido. */
+export function CriteriaModal({ row, market, onExact, onClose }: { row: Row; market: string; onExact?: (r: Row) => Promise<void>; onClose: () => void }) {
+  const c = row.criteria as CriteriaRow;
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title={`Criterios · ${row.home.name} vs ${row.away.name}`} onClose={onClose}>
+      <p className="muted small">
+        Mercado: <b>{market}</b> · {c.exact ? "con todas las competiciones (como el Escáner)" : "solo con partidos de esta liga"} ·
+        promedio descriptivo <b className={`crit-avg ${critBand(c.avg)}`}>{c.avg === null ? "—" : `${Math.round(c.avg)}%`}</b>
+        {c.pass ? <span className="pos"> · cumple todos</span> : <span className="neg"> · no cumple todos</span>}
+      </p>
+      <table className="grid compact">
+        <thead><tr><th className="l">Criterio</th><th>Aciertos</th><th>%</th><th className="l">Estado</th></tr></thead>
+        <tbody>
+          {c.items.map((x) => (
+            <tr key={x.key} className={x.status === "off" ? "muted" : ""}>
+              <td className="l">{x.label}</td>
+              <td className="c">{x.hits}/{x.valid}{x.valid < x.n ? <span className="muted small"> (de {x.n})</span> : null}</td>
+              <td className="c">{x.pct === null ? "—" : `${Math.round(x.pct)}%`}</td>
+              <td className={`l crit-${x.status}`}>{DOT[x.status]} {STATUS[x.status]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!c.exact && onExact && (
+        <div className="row-end">
+          <span className="muted small">Usa los últimos partidos de cada equipo en todas las competiciones y el H2H (hasta 3 consultas, se comparten).</span>
+          <button disabled={busy} onClick={async () => { setBusy(true); try { await onExact(row); } finally { setBusy(false); } }}>
+            {busy ? "Analizando…" : "Analizar como el Escáner"}
+          </button>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 /** Lista de partidos (tarjeta + bloques de mercados, estadísticas y rachas). */
-export default function MatchList({ rows, markets, stats, streaks, catalog, isFav, onFav, onTeams, onSample, extra, empty }: {
+export default function MatchList({ rows, markets, stats, streaks, catalog, isFav, onFav, onTeams, onSample, extra, empty, onExact }: {
   rows: Row[]; markets: string[]; stats: string[]; streaks: string[]; catalog: Catalog;
   isFav: (id: number) => boolean; onFav: (r: Row) => void; onTeams: (r: Row) => void; onSample: (r: Row) => void;
   extra?: (r: Row) => ReactNode; empty: string;
+  /** «Analizar como el Escáner» desde el detalle de criterios */
+  onExact?: (r: Row) => Promise<void>;
 }) {
+  const [critRow, setCritRow] = useState<Row | null>(null);
+  const hasCrit = rows.some((r) => r.criteria);
   const mName: Record<string, string> = Object.fromEntries(catalog.markets.map((m) => [m.key, m.name]));
   const sName: Record<string, string> = Object.fromEntries(catalog.stats.map((m) => [m.key, m.name]));
   const kName: Record<string, string> = Object.fromEntries(catalog.streaks.map((m) => [m.key, m.name]));
   const bkName = (k: string | null) => catalog.bookmakers.find((b) => b.key === k)?.name ?? "";
   // columnas: tarjeta del partido, un bloque por mercado/estadística/racha y acciones
-  const gridCols = `minmax(260px, 330px) ${markets.map(() => "minmax(150px, 180px)").join(" ")} ${[...stats, ...streaks].map(() => "minmax(110px, 140px)").join(" ")} 1fr`;
+  const gridCols = `minmax(260px, 330px) ${markets.map(() => "minmax(150px, 180px)").join(" ")} ${[...stats, ...streaks].map(() => "minmax(110px, 140px)").join(" ")}${hasCrit ? " minmax(120px, 150px)" : ""} 1fr`;
   return (
           <div className="matches" style={{ ["--cols" as any]: gridCols }}>
             <div className="m-head">
@@ -34,6 +80,7 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
               {markets.map((k, i) => <span key={k} className={i === 0 ? "main" : ""}>{mName[k] ?? k}</span>)}
               {stats.map((k) => <span key={k}>{sName[k]}</span>)}
               {streaks.map((k) => <span key={k}>{kName[k]}</span>)}
+              {hasCrit && <span>Criterios</span>}
               <span></span>
             </div>
             {rows.map((r) => (
@@ -91,6 +138,18 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                     </div>
                   </div>
                 ))}
+                {hasCrit && (
+                  <div className="m-block">
+                    <span className="m-title">Criterios</span>
+                    {r.criteria ? (
+                      <button className="crit-cell" title="Ver el detalle de los criterios" onClick={() => setCritRow(r)}>
+                        <b className={`crit-avg ${critBand(r.criteria.avg)}`}>{r.criteria.avg === null ? "—" : `${Math.round(r.criteria.avg)}%`}</b>
+                        <span className="crit-dots">{r.criteria.items.filter((x) => x.status !== "off").map((x) => <i key={x.key} className={`crit-${x.status}`}>{DOT[x.status]}</i>)}</span>
+                        {r.criteria.exact && <small className="muted">Escáner</small>}
+                      </button>
+                    ) : <span className="muted">—</span>}
+                  </div>
+                )}
                 <div className="m-actions">
                   <button title="Partidos jugados de cada equipo" onClick={() => onTeams(r)}>Partidos</button>
                   <button title="Partidos usados en la cuota real" onClick={() => onSample(r)}>Muestra</button>
@@ -99,6 +158,10 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
               </div>
             ))}
             {!rows.length && <div className="empty">{empty}</div>}
+            {critRow && (() => {
+              const cur = rows.find((x) => x.id === critRow.id) ?? critRow;
+              return cur.criteria ? <CriteriaModal row={cur} market={mName[markets[0]] ?? markets[0]} onExact={onExact} onClose={() => setCritRow(null)} /> : null;
+            })()}
           </div>
   );
 }

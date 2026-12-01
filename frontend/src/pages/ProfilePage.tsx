@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, Catalog, LeagueNode, ROLE_LABEL, SEASONS_LABEL, SubKind, UserProfile } from "../api";
+import { api, Catalog, CriteriaProfile, CriterionCfg, LeagueNode, ROLE_LABEL, SEASONS_LABEL, SubKind, UserProfile } from "../api";
+import { CRITERION_KINDS, ESCANER_ITEMS } from "../engine/criteria";
 import { CheckList, LeagueTree, Section, Tabs } from "../components/common";
 import MarketPicker from "../components/MarketPicker";
 
@@ -106,6 +107,89 @@ function SubProfileSection({ kind, selected, onSelect }: { kind: SubKind; select
   );
 }
 
+/** Criterios (método Escáner): conjuntos con nombre, editables; el perfil elige cuál usa (o ninguno). */
+function CriteriaSection({ selected, onSelect }: { selected: number | null; onSelect: (id: number | null) => void }) {
+  const [items, setItems] = useState<CriteriaProfile[]>([]);
+  const [edit, setEdit] = useState<CriteriaProfile | null>(null);
+  const [err, setErr] = useState("");
+  const [msg, setMsg] = useState("");
+  const load = () => api.criteriaProfiles().then(setItems);
+  useEffect(() => { load(); }, []);
+  const save = async () => {
+    if (!edit) return;
+    setErr(""); setMsg("");
+    try { const o = await api.saveCriteria(edit); await load(); setEdit(o); setMsg("Criterios guardados ✔"); } catch (e: any) { setErr(e.message); }
+  };
+  const updItem = (i: number, patch: Partial<CriterionCfg>) =>
+    setEdit((e) => e && { ...e, items: e.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const num = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
+
+  return (
+    <Section title="Criterios (método Escáner)">
+      <p className="muted small">
+        Como en el Escáner: cada criterio mira un tramo de partidos anteriores y cuenta cuántas veces se dio el <b>mercado principal</b>.
+        Cumple si tiene al menos esos aciertos con esos partidos válidos. En Pre partido se ve el promedio y se puede filtrar y ordenar.
+      </p>
+      {err && <div className="error">{err}</div>}
+      {msg && <div className="ok-msg">{msg}</div>}
+      <div className="sub-table"><table className="grid compact">
+        <thead><tr><th className="l">Nombre</th><th>Activos</th><th></th></tr></thead>
+        <tbody>
+          <tr className={selected == null ? "selected" : ""}>
+            <td className="l">{selected == null && <span className="pos">✔ </span>}Ninguno (no usar criterios)</td><td></td>
+            <td className="actions"><button onClick={() => onSelect(null)} disabled={selected == null}>{selected == null ? "Elegido" : "Seleccionar"}</button></td>
+          </tr>
+          {items.map((it) => (
+            <tr key={it.id} className={selected === it.id ? "selected" : ""}>
+              <td className="l wrap">{selected === it.id && <span className="pos">✔ </span>}{it.name}</td>
+              <td className="c">{it.items.filter((x) => x.enabled).length}/{it.items.length}</td>
+              <td className="actions">
+                <button onClick={() => onSelect(it.id)} disabled={selected === it.id}>{selected === it.id ? "Elegido" : "Seleccionar"}</button>
+                <button className="ghost" onClick={() => { setEdit(JSON.parse(JSON.stringify(it))); setMsg(""); }}>Editar</button>
+                <button className="ghost" onClick={() => { setEdit({ ...JSON.parse(JSON.stringify(it)), id: 0, name: `${it.name} (copia)` }); setMsg(""); }}>Duplicar</button>
+                <button className="ghost" onClick={async () => {
+                  if (!confirm(`¿Borrar los criterios «${it.name}»?`)) return;
+                  try { await api.deleteCriteria(it.id); load(); } catch (e: any) { setErr(e.message); }
+                }}>🗑</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+      {edit && (
+        <div className="crit-editor">
+          <label className="row">Nombre <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+          {edit.items.map((c, i) => (
+            <div key={i} className="crit-item">
+              <input type="checkbox" checked={c.enabled} onChange={(e) => updItem(i, { enabled: e.target.checked })} title="Activar / desactivar" />
+              <input type="text" value={c.label} onChange={(e) => updItem(i, { label: e.target.value })} title="Nombre corto" />
+              <select value={c.kind} onChange={(e) => updItem(i, { kind: e.target.value as CriterionCfg["kind"] })}>
+                {Object.entries(CRITERION_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+              <input type="number" min={1} value={c.n} onChange={(e) => updItem(i, { n: num(e.target.value) })} title="Cantidad de partidos" />
+              <span className="muted">partidos · al menos</span>
+              <input type="number" min={0} value={c.min_hits} onChange={(e) => updItem(i, { min_hits: num(e.target.value) })} />
+              <span className="muted">aciertos con</span>
+              <input type="number" min={0} value={c.min_valid} onChange={(e) => updItem(i, { min_valid: num(e.target.value) })} />
+              <span className="muted">válidos</span>
+              <button className="ghost" title="Quitar este criterio" onClick={() => setEdit({ ...edit, items: edit.items.filter((_, j) => j !== i) })}>✕</button>
+            </div>
+          ))}
+          <div className="row">
+            <button className="ghost" onClick={() => setEdit({ ...edit, items: [...edit.items, { key: `c${Date.now()}`, label: "Nuevo", kind: "home_all", enabled: true, n: 10, min_hits: 7, min_valid: 10 }] })}>＋ Agregar criterio</button>
+            <button className="ghost" onClick={() => setEdit({ ...edit, items: ESCANER_ITEMS.map((x) => ({ ...x })) })}>↶ Valores del Escáner</button>
+          </div>
+          <div className="row-end">
+            <button className="ghost" onClick={() => setEdit(null)}>Cerrar</button>
+            <button className="primary" disabled={!edit.name.trim() || !edit.items.length} onClick={save}>{edit.id ? "Guardar cambios" : "Crear"}</button>
+          </div>
+        </div>
+      )}
+      {!edit && <button className="ghost" onClick={() => setEdit({ id: 0, name: "Mis criterios", items: ESCANER_ITEMS.map((x) => ({ ...x })) })}>＋ Crear criterios nuevos</button>}
+    </Section>
+  );
+}
+
 export default function ProfilePage({ catalog, leagues, profiles, reload }: {
   catalog: Catalog; leagues: LeagueNode[]; profiles: UserProfile[]; reload: () => Promise<void>;
 }) {
@@ -144,7 +228,7 @@ export default function ProfilePage({ catalog, leagues, profiles, reload }: {
           <button disabled={!newName.trim()} onClick={() => run(async () => {
             const p = await api.createProfile({
               name: newName.trim(), real_odds_profile_id: sel.real_odds_profile_id, ppg_profile_id: sel.ppg_profile_id,
-              stats_profile_id: sel.stats_profile_id, streaks_profile_id: sel.streaks_profile_id,
+              stats_profile_id: sel.stats_profile_id, streaks_profile_id: sel.streaks_profile_id, criteria_profile_id: sel.criteria_profile_id ?? null,
               fav_markets: ["ou_ht_over_0_5"], fav_bookmakers: ["best"],
             });
             setSelId(p.id); setNewName("");
@@ -172,6 +256,7 @@ export default function ProfilePage({ catalog, leagues, profiles, reload }: {
               <SubProfileSection key={k} kind={k} selected={draft[SUB_DEF[k].field] as number | null}
                 onSelect={(id) => upd({ [SUB_DEF[k].field]: id } as Partial<UserProfile>)} />
             ))}
+            <CriteriaSection selected={draft.criteria_profile_id ?? null} onSelect={(id) => upd({ criteria_profile_id: id })} />
           </div>
           <div>
             <Section title="Favoritos · Ligas">
