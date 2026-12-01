@@ -8,6 +8,8 @@ import { SampleModal, TeamMatchesModal } from "../components/MatchModals";
 import MatchList from "../components/MatchList";
 import Flag from "../components/Flag";
 import { WhichMatches } from "../components/EscanerCard";
+import SendDialog from "../components/SendDialog";
+import { listTelegramFavs, TgFav } from "../data/cloud";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const shift = (d: string, n: number) => {
@@ -58,6 +60,11 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   const [favs, setFavs] = useState<Set<number>>(() => api.allFavoriteIds());
   // al volver a la pestaña: las ⭐ pueden haber cambiado en Mis partidos
   useEffect(() => { if (visible) setFavs(api.allFavoriteIds()); }, [visible]);
+  // seguimiento de Telegram (lista del Escáner) y ventana «Enviar a» de la ⭐
+  const [tg, setTg] = useState<Map<string, TgFav>>(new Map());
+  const [tgTick, setTgTick] = useState(0);
+  useEffect(() => { if (visible) listTelegramFavs().then((l) => setTg(new Map((l ?? []).map((x) => [x.id, x])))); }, [visible, tgTick]);
+  const [sendRow, setSendRow] = useState<Row | null>(null);
   const [teamsRow, setTeamsRow] = useState<Row | null>(null);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
@@ -341,13 +348,19 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
             </div>
           )}
           <MatchList rows={data?.rows ?? []} markets={markets} stats={stats} streaks={streaks} catalog={catalog}
-            isFav={(id) => favs.has(id)} onFav={(r) => { setFavs(api.toggleFavorite(r, markets[0], profile.id)); onFavCount(api.favoriteIds().size); }}
+            isFav={(id) => favs.has(id) || tg.has(String(id))} onFav={(r) => setSendRow(r)}
             onTeams={setTeamsRow} onSample={setSampleRow}
             profileId={profileId} onAnalyzed={() => { setArmed(true); setTick((x) => x + 1); }}
             empty={data ? "No hay partidos que cumplan los filtros para esta fecha." : ""} />
         </main>
       </div>
 
+      {sendRow && (
+        <SendDialog row={sendRow} marketKey={markets[0]} marketName={mName[markets[0]] ?? markets[0]} profileName={profile.name}
+          inMine={favs.has(sendRow.id)} tg={tg.get(String(sendRow.id)) ?? null}
+          onToggleMine={() => { setFavs(api.toggleFavorite(sendRow, markets[0], profile.id)); onFavCount(api.favoriteIds().size); }}
+          onDone={() => setTgTick((x) => x + 1)} onClose={() => setSendRow(null)} />
+      )}
       {showFilters && (
         <FiltersDialog catalog={catalog} markets={markets} stats={stats} streaks={streaks} value={filters}
           onApply={setFilters} onClose={() => setShowFilters(false)} />

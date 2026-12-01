@@ -331,3 +331,4 @@ button.chip { font: inherit; color: var(--text); }
 .tg-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .tg-chips .chip { font-size: 12px; padding: 2px 8px; }
 .tg-pick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.send-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
