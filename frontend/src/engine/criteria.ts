@@ -52,12 +52,12 @@ export function evalCriteria(cp: CriteriaProfile, src: CriteriaSource, homeId: n
   });
   const on = items.filter((x) => x.status !== "off");
   const evaluable = on.filter((x) => x.status !== "ne").length;
-  // como el Escáner, el promedio usa todos los % activos; pero si ninguno llega a los válidos no se muestra
-  const pcts = evaluable ? on.map((x) => x.pct).filter((x): x is number => x !== null) : [];
+  // como el Escáner, el promedio usa todos los % activos; si ninguno llega a los válidos queda marcado «pocos datos»
+  const pcts = on.map((x) => x.pct).filter((x): x is number => x !== null);
   return {
     avg: pcts.length ? Math.round((pcts.reduce((a, b) => a + b, 0) / pcts.length) * 10) / 10 : null,
     min: pcts.length ? Math.round(Math.min(...pcts) * 10) / 10 : null,
-    n: pcts.length, pass: on.length > 0 && on.every((x) => x.status === "ok"), exact, items, evaluable,
+    n: pcts.length, pass: on.length > 0 && on.every((x) => x.status === "ok"), exact, items, evaluable, weak: evaluable === 0,
   };
 }
 

@@ -32,7 +32,9 @@ export function rowPasses(row: Row, f?: Filters | null): boolean {
   if (f.criteria) {
     const c = row.criteria;
     if (f.criteria.pass && !c?.pass) return false;
-    if (!inRange(c?.avg, f.criteria.avg) || !inRange(c?.min, f.criteria.min)) return false;
+    // «pocos datos» no cuenta: hay que analizarlo para que entre en el filtro
+    const ok = c && !c.weak;
+    if (!inRange(ok ? c.avg : null, f.criteria.avg) || !inRange(ok ? c.min : null, f.criteria.min)) return false;
   }
   const misc = f.misc ?? {};
   return inRange(row.home.ppg, misc.ppg_home) && inRange(row.away.ppg, misc.ppg_away) && inRange(row.sample_n, misc.sample_n);

@@ -56,6 +56,8 @@ export interface CriteriaRow {
   evaluable: number;
   /** copa sin analizar: con los partidos del torneo casi nunca alcanza */
   cup?: boolean;
+  /** «pocos datos»: el % sale de muy pocos partidos (se muestra en gris y no cuenta en filtros ni orden) */
+  weak?: boolean;
 }
 /** Bloque de un equipo en la tarjeta del Escáner. */
 export interface TeamCard {

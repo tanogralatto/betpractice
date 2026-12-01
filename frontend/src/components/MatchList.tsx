@@ -104,10 +104,10 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                     <span className="m-title">Criterios</span>
                     {r.criteria ? (
                       <button className="crit-cell" title="Ver la tarjeta como en el Escáner" onClick={() => setCritRow(r)}>
-                        {r.criteria.cup ? <span className="crit-hint">Copa · tocá para analizar</span>
-                          : r.criteria.avg === null ? <span className="crit-hint">— sin datos suficientes · tocá para analizar</span>
-                          : <b className={`crit-avg ${critBand(r.criteria.avg)}`}>{Math.round(r.criteria.avg)}%</b>}
-                        {!r.criteria.cup && <span className="crit-dots">{r.criteria.items.filter((x) => x.status !== "off").map((x) => <i key={x.key} className={`crit-${x.status}`}>{DOT[x.status]}</i>)}</span>}
+                        {r.criteria.weak
+                          ? <span><b className="crit-avg h0">{r.criteria.avg === null ? "—" : `${Math.round(r.criteria.avg)}%`}</b> <small className="crit-hint">· pocos datos{r.criteria.cup ? " (copa)" : ""}</small></span>
+                          : <b className={`crit-avg ${critBand(r.criteria.avg)}`}>{r.criteria.avg === null ? "—" : `${Math.round(r.criteria.avg)}%`}</b>}
+                        <span className="crit-dots">{r.criteria.items.filter((x) => x.status !== "off").map((x) => <i key={x.key} className={`crit-${x.status}`}>{DOT[x.status]}</i>)}</span>
                         {r.criteria.exact && <small className="muted">Escáner</small>}
                       </button>
                     ) : <span className="muted">—</span>}
