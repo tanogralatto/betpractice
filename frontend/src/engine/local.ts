@@ -10,7 +10,7 @@ import { load as loadStore, newId, save } from "./store";
 import { FT, MatchData, finished, ga, gf } from "./types";
 import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
-import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, listSharedPresets, listSharedProfiles, publishSharedFavs, publishSharedPresets, publishSharedProfiles, unfollowInTelegram } from "../data/cloud";
+import { cloud, fetchTelegramAlerts, listSharedFavs, listSharedPresets, listSharedProfiles, publishSharedFavs, publishSharedPresets, publishSharedProfiles } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
 import { confirmLeagueType, h2hGames, h2hKey, isCup, loadLeagueSeasons, teamGames, teamKey } from "../data/repo";
 import { hasCopy } from "../data/tiered";
@@ -526,7 +526,7 @@ function toggleFavorite(r: Row, market?: string, profileId?: number): Set<number
   if (f[r.id]) {
     const was = f[r.id];
     delete f[r.id]; markDeleted(r.id);
-    if (was.tg_follow === "created" && !was.result) void unfollowInTelegram(r.id);
+    void was; // Telegram se maneja aparte (ventana «Enviar a» y pestaña 📲 Telegram)
   } else {
     const c = market ? r.markets[market] : undefined;
     f[r.id] = {
@@ -537,14 +537,6 @@ function toggleFavorite(r: Row, market?: string, profileId?: number): Set<number
       profile: getProfile(profileId ?? null).name, profile_id: getProfile(profileId ?? null).id,
       crit: r.criteria ? { avg: r.criteria.avg, pass: r.criteria.pass, exact: r.criteria.exact, weak: r.criteria.weak } : null,
     };
-    // Over 0,5 1T por jugarse: también al seguimiento de Telegram (⭐ Favoritos de la otra app)
-    if ((market ?? TG_MARKET) === TG_MARKET && r.status === "NS" && repo.mode === "api" && cloud.user) {
-      const info = { id: r.id, kickoff: r.kickoff, home: r.home.name, away: r.away.name, league: r.league.name, country: r.league.country };
-      void followInTelegram(info).then((res) => {
-        const cur = favMap();
-        if (cur[r.id]) { cur[r.id] = { ...cur[r.id], tg_follow: res, updated_at: Date.now() }; saveFavs(cur); }
-      });
-    }
   }
   saveFavs(f);
   return allFavoriteIds();

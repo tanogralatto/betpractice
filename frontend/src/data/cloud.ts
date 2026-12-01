@@ -315,7 +315,7 @@ export async function fetchTelegramAlerts(ids: number[]): Promise<Map<number, Tg
 // formato que la otra app (destino "common") y marcado como enviado desde betpractice. Nunca se pisa
 // un favorito que ya existe ni se borra uno que no haya creado betpractice.
 export type Follow = "created" | "exists" | "denied" | "error";
-export interface FollowInfo { id: number; kickoff: string; home: string; away: string; league: string; country: string }
+export interface FollowInfo { id: number; kickoff: string; home: string; away: string; league: string; country: string; profile?: string; dests?: TgDest[] }
 
 export async function followInTelegram(m: FollowInfo): Promise<Follow> {
   if (!cloud.user) return "denied";
@@ -325,7 +325,8 @@ export async function followInTelegram(m: FollowInfo): Promise<Follow> {
     if ((await F.getDoc(ref)).exists()) return "exists";
     const iso = `${m.kickoff.slice(0, 16)}:00-03:00`; // hora de Argentina, como guarda la otra app
     const [d, t] = [m.kickoff.slice(0, 10).split("-"), m.kickoff.slice(11, 16)];
-    const ln = `${m.league} · desde betpractice`;
+    // «desde betpractice · perfil X»: así se ve en el Escáner (y en el mensaje si el programa muestra la liga)
+    const ln = `${m.league} · desde betpractice${m.profile ? ` · perfil ${m.profile}` : ""}`;
     const now = Date.now();
     await F.setDoc(ref, {
       id: String(m.id), sources: ["betpractice"], origen: "betpractice",
@@ -334,7 +335,7 @@ export async function followInTelegram(m: FollowInfo): Promise<Follow> {
       market: "Más de 0,5 goles al descanso",
       fixture: { id: String(m.id), hn: m.home, an: m.away, iso, lc: m.country, ln, st: "NS" },
       analysis: null, poisson: null, strategyAnalysis: null,
-      destinations: ["common"], group: "common", vipStrategy: null,
+      ...withTgDests({}, m.dests?.length ? m.dests : ["common"]), perfil: m.profile ?? null,
       savedAt: now, updatedAt: now, guardadoPor: cloud.user.email ?? "", actualizado: now,
     });
     return "created";
@@ -583,6 +584,8 @@ export const TG_DEST_NAME: Record<TgDest, string> = { common: "⭐ Favoritos", a
 export interface TgFav {
   id: string; home: string; away: string; league: string; kickoff: string; market: string;
   dests: TgDest[]; origen: string; guardadoPor: string; raw: Record<string, any>;
+  /** perfil de betpractice desde el que se mandó (si vino de betpractice) */
+  perfil?: string;
 }
 /** Grupos de un favorito, como los calcula el Escáner (también para lo guardado con el formato viejo). */
 function tgDests(f: any): TgDest[] {
@@ -611,7 +614,7 @@ export async function listTelegramFavs(): Promise<TgFav[] | null> {
         id: d.id, home: x.home ?? x.fixture?.hn ?? "", away: x.away ?? x.fixture?.an ?? "", league: x.league ?? x.fixture?.ln ?? "",
         kickoff: x.kickoff ?? x.fixture?.iso ?? "", market: x.market ?? "", dests: tgDests(x),
         origen: x.origen === "betpractice" || (x.sources ?? []).includes("betpractice") ? "betpractice" : "Escáner",
-        guardadoPor: x.guardadoPor ?? "", raw: x,
+        guardadoPor: x.guardadoPor ?? "", raw: x, perfil: x.perfil ?? undefined,
       };
     }).filter((x) => x.dests.length);
   } catch {
@@ -630,6 +633,21 @@ export async function setTelegramDests(id: string, dests: TgDest[]): Promise<"ok
     const next = withTgDests(cur.data(), dests);
     await withTimeout(F.setDoc(ref, JSON.parse(JSON.stringify({ ...next, guardadoPor: cloud.user.email ?? "", actualizado: Date.now() }))), 10000, "telegram");
     return "ok";
+  } catch (e: any) {
+    return /permission/i.test(e?.code ?? e?.message ?? "") ? "denied" : "error";
+  }
+}
+
+/** Manda (o actualiza) un partido al seguimiento de Telegram con los grupos elegidos; sin grupos, lo quita. */
+export async function sendToTelegram(m: FollowInfo, dests: TgDest[]): Promise<"ok" | "denied" | "error"> {
+  if (!cloud.user) return "denied";
+  try {
+    const { db, F } = await load();
+    const exists = (await F.getDoc(F.doc(db, "tanoapp_favoritos", String(m.id)))).exists();
+    if (exists) return await setTelegramDests(String(m.id), dests);
+    if (!dests.length) return "ok";
+    const r = await followInTelegram({ ...m, dests });
+    return r === "created" || r === "exists" ? "ok" : r;
   } catch (e: any) {
     return /permission/i.test(e?.code ?? e?.message ?? "") ? "denied" : "error";
   }
