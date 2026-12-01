@@ -255,7 +255,11 @@ async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
   }
   const fav = new Set(p.fav_leagues);
   const leagues = new Set(req.leagues);
-  const selected = all.filter((m) => !leagues.size || leagues.has(m.leagueId));
+  const inLeagues = all.filter((m) => !leagues.size || leagues.has(m.leagueId));
+  // estado: por jugar / en juego / terminados (postergados y suspendidos solo con «todos»)
+  const PHASE: Record<string, (m: MatchData) => boolean> = { ns: (m) => m.status === "NS", live: (m) => m.status === "LIVE", ft: (m) => m.status === "FT" };
+  const phase_counts = { ns: inLeagues.filter(PHASE.ns).length, live: inLeagues.filter(PHASE.live).length, ft: inLeagues.filter(PHASE.ft).length };
+  const selected = req.phase && PHASE[req.phase] ? inLeagues.filter(PHASE[req.phase]) : inLeagues;
 
   // Historial y cuotas: se piden solo para las ligas que se están mirando.
   const extra = extraSeasons(p);
@@ -300,7 +304,7 @@ async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
     }))
       .sort((a, b) => b.count - a.count || a.country.localeCompare(b.country)),
     loading: repo.loading.size,
-    analyze_ids, hidden: { pending: hidden_pending, weak: hidden_weak, other: Math.max(0, hidden_other) },
+    phase_counts, analyze_ids, hidden: { pending: hidden_pending, weak: hidden_weak, other: Math.max(0, hidden_other) },
     pending_leagues: auto || !armed ? 0 : missing.length,
     waiting: !armed && repo.mode === "api",
     waiting_leagues: armed ? 0 : missing.length,

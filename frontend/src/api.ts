@@ -114,6 +114,8 @@ export interface PrematchResponse {
   countries: { country: string; code: string | null; flag?: string | null; count: number; league_ids: number[]; leagues?: { id: number; name: string; count: number }[] }[];
   loading?: number;
   pending_leagues?: number;
+  /** cuántos partidos hay por jugar, en juego y terminados (con las ligas elegidas) */
+  phase_counts?: { ns: number; live: number; ft: number };
   /** partidos que se pueden analizar como el Escáner (también los que el filtro esconde) */
   analyze_ids?: number[];
   /** escondidos por los filtros: sin datos bajados todavía, con «pocos datos», o que no cumplen */
@@ -137,6 +139,8 @@ export interface PrematchRequest {
   sort: string;
   filters: Filters;
   load_all?: boolean | "always";
+  /** estado del partido: por jugar, en juego o terminados (vacío = todos) */
+  phase?: "" | "ns" | "live" | "ft";
   /** el usuario ya pidió datos (eligió ligas, ↻ Actualizar…): se puede consultar la API */
   fetch?: boolean;
 }
@@ -171,6 +175,7 @@ export interface Preset { id: number; name: string; config: PresetConfig }
 export interface PresetConfig {
   leagues: number[]; markets: string[]; stats: string[]; streaks: string[];
   bookmaker: string; hide_without_odds: boolean; sort: string; filters: Filters;
+  phase?: "" | "ns" | "live" | "ft";
 }
 
 // Toda la lógica corre en el navegador: los datos salen de public/data/datos.json
