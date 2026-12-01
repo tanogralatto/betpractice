@@ -12,7 +12,7 @@ import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
 import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, listSharedPresets, listSharedProfiles, publishSharedFavs, publishSharedPresets, publishSharedProfiles, unfollowInTelegram } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
-import { confirmLeagueType, h2hGames, h2hKey, isCup, loadLeagueSeasons, teamGames, teamKey } from "../data/repo";
+import { confirmLeagueType, h2hGames, h2hKey, isCup, loadLeagueSeasons, teamGames, teamKey, teamSeasonGames } from "../data/repo";
 import { hasCopy } from "../data/tiered";
 import { evalCriteria, escanerDefault, teamCard } from "./criteria";
 import type { CriteriaProfile, EscanerCard } from "../api";
@@ -79,17 +79,38 @@ async function escanerCard(id: number, profileId: number | null, market: string)
   await analyzeExact([id]);
   const cup = await confirmLeagueType(m.leagueId);
   const back = cup ? 4 : 1;
-  await loadLeagueSeasons(m.leagueId, back);
+  if (cup) await loadLeagueSeasons(m.leagueId, back); // en liga se usan las temporadas de cada equipo
   const h = history();
-  const win = h.seasonWindow(m.leagueId, m.seasonId, back);
-  const ms = (t: number) => h.teamMatches(m.leagueId, t, m.kickoff, "both", win);
   const lg = repo.leagues.get(m.leagueId)?.name ?? "";
   const ex = exactSource(m);
+  let home: FT[], away: FT[];
+  if (cup) {
+    // copa: solo esa copa, últimas 5 temporadas (como el Escáner)
+    const win = h.seasonWindow(m.leagueId, m.seasonId, back);
+    home = h.teamMatches(m.leagueId, m.homeId, m.kickoff, "both", win);
+    away = h.teamMatches(m.leagueId, m.awayId, m.kickoff, "both", win);
+  } else {
+    // liga: los partidos de liga de cada equipo (en cualquier división) de la temporada actual y la anterior,
+    // como el Escáner. Se baja la temporada de cada equipo (se guarda y se comparte).
+    const team = async (t: number): Promise<FT[]> => {
+      const packs = await Promise.all([teamSeasonGames(t, m.seasonId, true), teamSeasonGames(t, m.seasonId - 1, false)].map((x) => x.catch(() => null)));
+      const seen = new Set<number>(), out: MatchData[] = [];
+      for (const pk of packs) {
+        if (!pk) continue;
+        for (const x of pk.matches) {
+          if (seen.has(x.id) || isCup(x.leagueId, pk.leagues.get(x.leagueId))) continue;
+          seen.add(x.id); out.push(x);
+        }
+      }
+      return before(out, m);
+    };
+    [home, away] = await Promise.all([team(m.homeId), team(m.awayId)]);
+  }
   return {
     criteria: p.criteria_profile && ex ? evalCriteria(p.criteria_profile, ex, m.homeId, m.awayId, mk, true) : null,
-    home: teamCard(repo.teams.get(m.homeId) ?? "Local", "local", m.homeId, ms(m.homeId), mk),
-    away: teamCard(repo.teams.get(m.awayId) ?? "Visita", "visita", m.awayId, ms(m.awayId), mk),
-    scope: cup ? `solo ${lg} · últimas 5 temporadas` : `solo ${lg} · temporada actual + anterior`,
+    home: teamCard(repo.teams.get(m.homeId) ?? "Local", "local", m.homeId, home, mk),
+    away: teamCard(repo.teams.get(m.awayId) ?? "Visita", "visita", m.awayId, away, mk),
+    scope: cup ? `solo ${lg} · últimas 5 temporadas` : "solo partidos de liga · temporada actual + anterior",
   };
 }
 
