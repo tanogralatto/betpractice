@@ -53,6 +53,34 @@ function Tiles({ c }: { c: CriteriaRow }) {
   );
 }
 
+/** Explicación de qué partidos usa cada parte de la tarjeta (liga y copa). */
+export function WhichMatches({ open = false }: { open?: boolean }) {
+  return (
+    <details className="which-matches" open={open}>
+      <summary>ⓘ ¿Qué partidos usa?</summary>
+      <table className="grid compact">
+        <thead><tr><th className="l">Parte</th><th className="l">Partido de liga</th><th className="l">Partido de copa</th></tr></thead>
+        <tbody>
+          <tr>
+            <td className="l"><b>Bloque de cada equipo</b><br /><span className="muted small">racha, % del mercado, récord sin gol, goles</span></td>
+            <td className="l">Solo esa liga · temporada actual + anterior</td>
+            <td className="l">Solo esa copa · últimas 5 temporadas</td>
+          </tr>
+          <tr>
+            <td className="l"><b>Los criterios</b><br /><span className="muted small">LOCAL · ÚLT. 20, CASA 10, H2H…</span></td>
+            <td className="l" colSpan={2}>Últimos partidos de cada equipo en <b>todas las competiciones</b> (liga, copas…) y los últimos cruces entre ellos, como el Escáner</td>
+          </tr>
+          <tr>
+            <td className="l"><b>Columna Criterios en la lista</b><br /><span className="muted small">sin abrir la tarjeta</span></td>
+            <td className="l" colSpan={2}>Solo partidos de esa competición que ya están bajados (gratis). Si dice «pocos datos» o es copa, abrí la tarjeta para ver los números como el Escáner</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="muted small">Solo partidos terminados antes de este. Un equipo ascendido o descendido tiene menos partidos en el bloque (la temporada pasada jugó otra liga).</p>
+    </details>
+  );
+}
+
 /** Tarjeta como la del Escáner: equipos (racha, %, récord, goles) y los criterios con todas las competiciones. */
 export default function EscanerCardModal({ row, market, marketName, profileId, onClose, onAnalyzed }: {
   row: Row; market: string; marketName: string; profileId: number | null; onClose: () => void; onAnalyzed?: () => void;
@@ -83,7 +111,7 @@ export default function EscanerCardModal({ row, market, marketName, profileId, o
           </div>
           <div className="muted small tc-note">● con gol en el 1T · ○ sin gol · el más nuevo a la izquierda · todo con {card.scope}</div>
           {c && <Tiles c={c} />}
-          {c && <p className="muted small">Criterios con los últimos partidos de cada equipo en todas las competiciones y los cruces entre ellos, como el Escáner.</p>}
+          <WhichMatches />
         </>
       )}
     </Modal>
