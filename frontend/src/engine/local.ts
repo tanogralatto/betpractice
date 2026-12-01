@@ -396,9 +396,24 @@ export interface FavSnap {
   added_by?: string;
   /** perfil con el que se marcó (para separar los métodos en Mis partidos) y criterios de ese momento */
   profile?: string;
+  /** id del perfil (propio) con el que se marcó: si se le cambia el nombre, la etiqueta se actualiza */
+  profile_id?: number;
   crit?: { avg: number | null; pass: boolean; exact: boolean; weak?: boolean } | null;
 }
 const OLD_PROFILE = "GOL 1er TIEMPO"; // los favoritos de antes de las etiquetas
+const OLD_PROFILE_ID = 10; // id del perfil «GOL 1er TIEMPO» que viene de fábrica
+/** Pone en mis favoritos el nombre actual de su perfil (si se le cambió el nombre). Devuelve si cambió algo. */
+function retagProfiles(f: Record<string, FavSnap>): boolean {
+  const names = new Map(loadStore().profiles.map((p) => [p.id, p.name]));
+  let changed = false;
+  for (const x of Object.values(f)) {
+    if (x.added_by) continue; // los que agregó otra persona llevan el nombre de su perfil
+    if (x.profile_id == null && x.profile === OLD_PROFILE && names.has(OLD_PROFILE_ID)) x.profile_id = OLD_PROFILE_ID;
+    const now = x.profile_id != null ? names.get(x.profile_id) : undefined;
+    if (now && now !== x.profile) { x.profile = now; x.updated_at = Date.now(); changed = true; }
+  }
+  return changed;
+}
 const FAVS = "cr:favoritos", DELETED = "cr:favoritos-borrados";
 const favMap = () => LS.get<Record<string, FavSnap>>(FAVS, {});
 // Mis favoritos también se publican en «👥 Compartidos» (sin monto ni cuota tomada).
@@ -441,7 +456,7 @@ function markDeleted(id: number) {
   LS.set(DELETED, d);
 }
 /** Agrega o quita un partido de Mis partidos. Al agregarlo guarda las cuotas de ese momento. */
-function toggleFavorite(r: Row, market?: string, profile?: string): Set<number> {
+function toggleFavorite(r: Row, market?: string, profileId?: number): Set<number> {
   const f = favMap();
   if (f[r.id]) {
     const was = f[r.id];
@@ -454,7 +469,7 @@ function toggleFavorite(r: Row, market?: string, profile?: string): Set<number> 
       home: r.home.name, away: r.away.name, saved_at: new Date().toISOString(), market: market ?? null,
       real: c?.real ?? null, real_n: c?.n, book: c?.book ?? null, bookmaker: c?.bookmaker ?? null, value: c?.value ?? null,
       stake: null, odds_taken: c?.book ?? null, result: null, updated_at: Date.now(),
-      profile: profile ?? getProfile(null).name,
+      profile: getProfile(profileId ?? null).name, profile_id: getProfile(profileId ?? null).id,
       crit: r.criteria ? { avg: r.criteria.avg, pass: r.criteria.pass, exact: r.criteria.exact, weak: r.criteria.weak } : null,
     };
     // Over 0,5 1T por jugarse: también al seguimiento de Telegram (⭐ Favoritos de la otra app)
@@ -549,6 +564,12 @@ async function importShared(force = false): Promise<boolean> {
       if (mine && !mine.result && x.t > mineT) { delete f[id]; del[id] = x.t; changed = true; }
       continue;
     }
+    // si lo agregó esa persona y lo cambió después (por ejemplo, le cambió el nombre a su perfil), se actualiza la etiqueta
+    if (mine && mine.added_by && mine.added_by === x.name && x.t > mineT && (x.profile !== mine.profile || JSON.stringify(x.crit ?? null) !== JSON.stringify(mine.crit ?? null))) {
+      f[id] = { ...mine, profile: x.profile ?? mine.profile, crit: x.crit ?? mine.crit ?? null, updated_at: x.t };
+      changed = true;
+      continue;
+    }
     if (mine || (del[id] ?? 0) >= x.t) continue; // ya lo tengo, o lo quité yo después
     f[id] = {
       id, date: x.date, kickoff: x.kickoff, league: x.league, country: x.country, home: x.home, away: x.away,
@@ -572,6 +593,7 @@ async function favorites(): Promise<FavoritesResponse> {
     if (n) saveFavs(f);
     LS.set("cr:favs-perfil-migrado", true);
   }
+  if (retagProfiles(f)) saveFavs(f);
   const pending = Object.values(f).filter((x) => !x.result);
   await Promise.all([...new Set(pending.map((x) => x.date))].map((d) => loadDay(d).catch(() => undefined)));
   // los que terminaron pasan al historial con su resultado
@@ -682,6 +704,9 @@ export const localApi = {
     if (!p) return Promise.reject(new Error("Perfil no encontrado"));
     Object.assign(p, clean(b));
     save(s);
+    // si cambió el nombre, mis favoritos marcados con este perfil pasan al nombre nuevo
+    const f = favMap();
+    if (retagProfiles(f)) saveFavs(f);
     return ok(fullProfile(p));
   },
   activateProfile: (id: number) => {
