@@ -254,10 +254,6 @@ function extra(k: string, ttl: number, fetcher: () => Promise<AF.FixturePack>): 
   return p;
 }
 export const teamGames = (team: number) => extra(`team:${team}`, 6 * H, () => AF.teamLast(team));
-/** Temporada completa de un equipo, todas sus competiciones (para la tarjeta como el Escáner).
- *  La actual se renueva cada 12 h; las anteriores duran 30 días. Se comparten. */
-export const teamSeasonGames = (team: number, season: number, current: boolean) =>
-  extra(`tseason:${team}:${season}`, current ? 12 * H : 30 * 24 * H, () => AF.fixturesByTeamSeason(team, season));
 /** Claves y vigencia de lo que baja «Analizar como el Escáner» (para calcular cuánto falta bajar). */
 export const teamKey = (team: number) => ({ key: `team:${team}`, ttl: 6 * H });
 export const h2hKey = (a: number, b: number) => { const [x, y] = [a, b].sort((m, n) => m - n); return { key: `h2h:${x}-${y}`, ttl: 12 * H }; };
@@ -302,10 +298,10 @@ function ltypes(): Record<string, string> {
   try { return JSON.parse(localStorage.getItem(LTYPE) ?? "{}"); } catch { return {}; }
 }
 /** ¿Es copa? Usa lo que dijo la API si ya se preguntó; si no, el nombre del torneo. */
-export function isCup(league: number, name?: string): boolean {
+export function isCup(league: number): boolean {
   const t = ltypes()[league];
   if (t) return t === "Cup";
-  return CUP_NAME.test(name ?? repo.leagues.get(league)?.name ?? "");
+  return CUP_NAME.test(repo.leagues.get(league)?.name ?? "");
 }
 export async function confirmLeagueType(league: number): Promise<boolean> {
   if (repo.mode === "api" && !ltypes()[league]) {

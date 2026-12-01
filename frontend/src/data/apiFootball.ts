@@ -165,9 +165,6 @@ export const leagueType = async (id: number): Promise<string | null> => {
   const j = await get("/leagues", { id });
   return j.response?.[0]?.league?.type ?? null;
 };
-/** Todos los partidos de un equipo en una temporada (todas sus competiciones). */
-export const fixturesByTeamSeason = async (team: number, season: number) =>
-  parseFixtures(await getAll("/fixtures", { team, season, timezone: TZ }));
 export const teamLast = async (team: number, last = 40) => parseFixtures(await getAll("/fixtures", { team, last, timezone: TZ }));
 /** Enfrentamientos directos entre dos equipos (1 consulta). */
 export const headToHead = async (a: number, b: number, last = 10) =>
