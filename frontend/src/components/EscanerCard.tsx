@@ -111,7 +111,6 @@ export default function EscanerCardModal({ row, market, marketName, profileId, o
           </div>
           <div className="muted small tc-note">● con gol en el 1T · ○ sin gol · el más nuevo a la izquierda · todo con {card.scope}</div>
           {c && <Tiles c={c} />}
-          <WhichMatches />
         </>
       )}
     </Modal>

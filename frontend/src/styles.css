@@ -323,3 +323,5 @@ button.chip { font: inherit; color: var(--text); }
 .which-matches summary { cursor: pointer; color: var(--accent); }
 .which-matches table { margin-top: 6px; }
 .which-matches td { vertical-align: top; white-space: normal; }
+.which-top { padding: 0 18px; }
+@media (max-width: 900px) { .which-top { padding: 0 12px; } }

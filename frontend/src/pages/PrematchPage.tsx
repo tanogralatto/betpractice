@@ -7,6 +7,7 @@ import MarketPicker from "../components/MarketPicker";
 import { SampleModal, TeamMatchesModal } from "../components/MatchModals";
 import MatchList from "../components/MatchList";
 import Flag from "../components/Flag";
+import { WhichMatches } from "../components/EscanerCard";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const shift = (d: string, n: number) => {
@@ -186,6 +187,8 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
           })()}
         </div>
       )}
+
+      <div className="which-top"><WhichMatches /></div>
 
       <div className="layout">
         <button className="mobile-only block" onClick={() => setPanelOpen(!panelOpen)}>
