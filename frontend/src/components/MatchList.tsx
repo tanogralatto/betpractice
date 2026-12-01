@@ -19,12 +19,14 @@ export function BookTag({ bk, name }: { bk: string | null; name: string }) {
 const DOT: Record<string, string> = { ok: "●", no: "○", ne: "◌", off: "·" };
 
 /** Lista de partidos (tarjeta + bloques de mercados, estadísticas y rachas). */
-export default function MatchList({ rows, markets, stats, streaks, catalog, isFav, onFav, onTeams, onSample, extra, empty, profileId = null, onAnalyzed }: {
+export default function MatchList({ rows, markets, stats, streaks, catalog, isFav, onFav, onTeams, onSample, extra, empty, profileId = null, onAnalyzed, onDelete }: {
   rows: Row[]; markets: string[]; stats: string[]; streaks: string[]; catalog: Catalog;
   isFav: (id: number) => boolean; onFav: (r: Row) => void; onTeams: (r: Row) => void; onSample: (r: Row) => void;
   extra?: (r: Row) => ReactNode; empty: string;
   /** perfil con el que se calcula la tarjeta del Escáner y aviso cuando terminó de analizar */
   profileId?: number | null; onAnalyzed?: () => void;
+  /** botón 🗑 en la tarjeta (Favoritos) */
+  onDelete?: (r: Row) => void;
 }) {
   const [critRow, setCritRow] = useState<Row | null>(null);
   const hasCrit = rows.some((r) => r.criteria);
@@ -52,6 +54,7 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                     <span className="m-right">
                     <button className={`star ${isFav(r.id) ? "on" : ""}`} title={isFav(r.id) ? "En Favoritos: tocá para cambiar a dónde está" : "Enviar a Favoritos o Favoritos VIP"}
                       onClick={() => onFav(r)}>{isFav(r.id) ? "★" : "☆"}</button>
+                    {onDelete && <button className="ghost trash" title="Eliminar de Favoritos" onClick={() => onDelete(r)}>🗑</button>}
                     {r.score
                       ? <span className="score" title={`Entretiempo ${r.score.ht[0]}-${r.score.ht[1]}`}>{r.score.ft[0]}-{r.score.ft[1]} <span className="muted small">({r.score.ht[0]}-{r.score.ht[1]})</span></span>
                       : <b className="m-time">{r.kickoff.slice(11, 16)}</b>}
