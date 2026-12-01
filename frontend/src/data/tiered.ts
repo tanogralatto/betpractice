@@ -60,6 +60,12 @@ export const tieredFixtures = (key: string, ttl: number, fetcher: () => Promise<
 export const tieredOdds = (key: string, ttl: number, fetcher: () => Promise<OddsMap>, force = false) =>
   tiered(key, ttl, fetcher, (o) => JSON.stringify(o), (s) => JSON.parse(s) as OddsMap, force);
 
+/** ¿Hay una copia vigente (en el dispositivo o en la nube compartida)? No gasta consultas. */
+export async function hasCopy(key: string, ttl: number): Promise<boolean> {
+  if (await Cache.get(key, ttl)) return true;
+  return !!(await sharedGet(key, ttl));
+}
+
 /** Cuotas: solo mira el dispositivo y la nube (sin gastar consultas). */
 export async function peekOdds(key: string, ttl: number): Promise<OddsMap | null> {
   const local = await Cache.get<OddsMap>(key, ttl);

@@ -170,7 +170,7 @@ function History({ items, catalog }: { items: FavSnap[]; catalog: Catalog }) {
                   return (
                     <tr key={x.id}>
                       <td>{fmtShort(x.date)}</td>
-                      <td className="l wrap">{x.home} vs {x.away}<span className="muted small"> · {x.league}</span></td>
+                      <td className="l wrap">{x.home} vs {x.away}<span className="muted small"> · {x.league}{x.profile ? ` · ${x.profile}` : ""}{x.crit?.avg != null ? ` · criterios ${Math.round(x.crit.avg)}%` : ""}</span></td>
                       <td className="small">{mName(x.market)}</td>
                       <td className="c">{x.real?.toFixed(2) ?? "—"}</td>
                       <td className="c">{x.book?.toFixed(2) ?? "—"}</td>
@@ -199,6 +199,9 @@ function History({ items, catalog }: { items: FavSnap[]; catalog: Catalog }) {
 
 export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; onCount: (n: number) => void }) {
   const [tab, setTab] = useState<"next" | "hist">("next");
+  // perfil con el que se marcó cada favorito ("" = todos)
+  const [prof, setProf] = useState<string>(() => { try { return localStorage.getItem("cr:mis-partidos-perfil") ?? ""; } catch { return ""; } });
+  const pickProf = (v: string) => { setProf(v); try { localStorage.setItem("cr:mis-partidos-perfil", v); } catch { /* nada */ } };
   const [data, setData] = useState<FavoritesResponse | null>(null);
   const [err, setErr] = useState("");
   const [tick, setTick] = useState(0);
@@ -219,7 +222,11 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
   const mName = (k: string | null) => catalog.markets.find((m) => m.key === k)?.name ?? k ?? "";
   const refresh = () => setTick((x) => x + 1);
   const toggle = (r: Row) => { api.toggleFavorite(r, data?.markets[0]); refresh(); };
-  const days = useMemo(() => (data ? [...new Set(data.rows.map((r) => r.kickoff.slice(0, 10)))] : []), [data]);
+  const profiles = useMemo(() => (data ? [...new Set(Object.values(data.saved).map((x) => x.profile ?? "Sin perfil"))].sort() : []), [data]);
+  const inProf = (x?: FavSnap) => !prof || (x?.profile ?? "Sin perfil") === prof;
+  const rows = useMemo(() => (data ? data.rows.filter((r) => inProf(data.saved[r.id])) : []), [data, prof]); // eslint-disable-line react-hooks/exhaustive-deps
+  const history = useMemo(() => (data ? data.history.filter((x) => inProf(x)) : []), [data, prof]); // eslint-disable-line react-hooks/exhaustive-deps
+  const days = useMemo(() => [...new Set(rows.map((r) => r.kickoff.slice(0, 10)))], [rows]);
 
   const extra = (r: Row) => {
     const s = data?.saved[r.id];
@@ -227,6 +234,8 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
     return (
       <div className="fav-extra">
         {s.added_by && <span className="fav-other">⭐ Lo agregó {s.added_by}</span>}
+        {s.profile && <span className="tag">{s.profile}</span>}
+        {s.crit && s.crit.avg != null && <span className="muted small" title={s.crit.exact ? "Criterios como el Escáner" : "Criterios con partidos de la liga"}>Criterios <b>{Math.round(s.crit.avg)}%</b>{s.crit.weak ? " (pocos datos)" : ""}{s.crit.pass ? " ✔" : ""}</span>}
         <span className="muted">
           Guardado {fmtSaved(s.saved_at)}{s.market ? ` · ${mName(s.market)}` : ""}: Real <b>{s.real?.toFixed(2) ?? "—"}</b> · Casa <b>{s.book?.toFixed(2) ?? "—"}</b>
           {s.value != null && <> · <span className={s.value > 0 ? "pos" : "neg"}>{pct(s.value)}</span></>}
@@ -244,30 +253,37 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
     <div className="favorites">
       <div className="row-between">
         <h2>★ Mis partidos</h2>
-        <Tabs value={tab} onChange={setTab} items={[["next", `Próximos (${data ? data.rows.length + data.missing.length : 0})`], ["hist", `Historial (${data?.history.length ?? 0})`]]} />
+        <Tabs value={tab} onChange={setTab} items={[["next", `Próximos (${rows.length + (data?.missing.filter((m) => inProf(m)).length ?? 0)})`], ["hist", `Historial (${history.length})`]]} />
       </div>
+      {profiles.length > 1 && (
+        <div className="chips fav-profiles">
+          <span className="muted small">Perfil:</span>
+          <span className={`chip ${!prof ? "on" : ""}`} onClick={() => pickProf("")}>Todos</span>
+          {profiles.map((p) => <span key={p} className={`chip ${prof === p ? "on" : ""}`} onClick={() => pickProf(p)}>{p}</span>)}
+        </div>
+      )}
       {err && <div className="error">{err}</div>}
       {tab === "next" && (
         <>
           {sharedFavs.disabled && access.state === "owner" && <FavsRules />}
           {!!data?.loading && <p className="muted">Bajando datos de API-Football…</p>}
-          {data && !data.rows.length && !data.missing.length && (
+          {data && !rows.length && !data.missing.filter((m) => inProf(m)).length && (
             <div className="empty">No tenés partidos guardados por jugarse. En <b>Pre partido</b> tocá la estrella ☆ de un partido para guardarlo acá.
               Cuando terminan pasan al <b>Historial</b>.</div>
           )}
           {days.map((d) => (
             <section key={d}>
               <h3 className="fav-day">{fmtDay(d)}</h3>
-              <MatchList rows={data!.rows.filter((r) => r.kickoff.startsWith(d))} markets={data!.markets} stats={data!.stats} streaks={data!.streaks}
+              <MatchList rows={rows.filter((r) => r.kickoff.startsWith(d))} markets={data!.markets} stats={data!.stats} streaks={data!.streaks}
                 catalog={catalog} isFav={() => true} onFav={toggle} onTeams={setTeamsRow} onSample={setSampleRow} extra={extra} empty="" />
             </section>
           ))}
-          {!!data?.missing.length && (
-            <div className="muted small">Sin datos por ahora: {data.missing.map((m) => `${m.home} vs ${m.away} (${m.date})`).join(" · ")}</div>
+          {!!data?.missing.filter((m) => inProf(m)).length && (
+            <div className="muted small">Sin datos por ahora: {data.missing.filter((m) => inProf(m)).map((m) => `${m.home} vs ${m.away} (${m.date})`).join(" · ")}</div>
           )}
         </>
       )}
-      {tab === "hist" && data && <History items={data.history} catalog={catalog} />}
+      {tab === "hist" && data && <History items={history} catalog={catalog} />}
       {teamsRow && <TeamMatchesModal row={teamsRow} markets={data?.markets ?? []} profileId={null} catalog={catalog} onClose={() => setTeamsRow(null)} />}
       {sampleRow && <SampleModal row={sampleRow} markets={data?.markets ?? []} profileId={null} catalog={catalog} onClose={() => setSampleRow(null)} />}
     </div>
