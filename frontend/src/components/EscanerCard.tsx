@@ -72,7 +72,7 @@ export default function EscanerCardModal({ row, market, marketName, profileId, o
         {c && <b className={`crit-big ${c.weak ? "h0" : critBand(c.avg)}`} title={c.weak ? "Pocos datos: ningún criterio llega a los partidos mínimos" : ""}>{pct(c.avg)}</b>}
       </div>
       {err && <div className="error">{err}</div>}
-      {!card && !err && <p className="muted">Analizando como el Escáner… (la primera vez, hasta 7 consultas; lo ya bajado por vos o tu amigo no gasta)</p>}
+      {!card && !err && <p className="muted">Analizando como el Escáner… (hasta 3 consultas; en copas, hasta 3 más una sola vez por copa)</p>}
       {card && (
         <>
           {c ? <p className="muted small">Promedio descriptivo · {c.n} de {c.items.filter((x) => x.status !== "off").length} indicadores{c.pass ? " · cumple todos" : ""}</p>
