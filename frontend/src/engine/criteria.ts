@@ -4,7 +4,7 @@
  * `min_valid` partidos válidos; si no llega a los válidos, queda "no evaluable".
  * El promedio descriptivo es el promedio de los % de los criterios activos (no es una probabilidad).
  */
-import type { CriteriaProfile, CriteriaRow, CriterionCfg } from "../api";
+import type { CriteriaProfile, CriteriaRow, CriterionCfg, TeamCard } from "../api";
 import type { MarketDef } from "./catalog";
 import { usable } from "./analysis";
 import { FT } from "./types";
@@ -48,13 +48,37 @@ export function evalCriteria(cp: CriteriaProfile, src: CriteriaSource, homeId: n
     const pct = valid ? (hits / valid) * 100 : null;
     const status: CriteriaRow["items"][number]["status"] =
       !c.enabled ? "off" : valid < c.min_valid ? "ne" : hits >= c.min_hits ? "ok" : "no";
-    return { key: c.key, label: c.label, hits, valid, n: c.n, pct, status };
+    return { key: c.key, label: c.label, kind: c.kind, hits, valid, n: c.n, pct, status };
   });
   const on = items.filter((x) => x.status !== "off");
-  const pcts = on.map((x) => x.pct).filter((x): x is number => x !== null);
+  const evaluable = on.filter((x) => x.status !== "ne").length;
+  // como el Escáner, el promedio usa todos los % activos; pero si ninguno llega a los válidos no se muestra
+  const pcts = evaluable ? on.map((x) => x.pct).filter((x): x is number => x !== null) : [];
   return {
     avg: pcts.length ? Math.round((pcts.reduce((a, b) => a + b, 0) / pcts.length) * 10) / 10 : null,
     min: pcts.length ? Math.round(Math.min(...pcts) * 10) / 10 : null,
-    n: pcts.length, pass: on.length > 0 && on.every((x) => x.status === "ok"), exact, items,
+    n: pcts.length, pass: on.length > 0 && on.every((x) => x.status === "ok"), exact, items, evaluable,
+  };
+}
+
+/** Bloque de un equipo de la tarjeta del Escáner: racha de gol en el 1T, últimos 10, % del mercado y goles. */
+export function teamCard(name: string, role: TeamCard["role"], teamId: number, ms: FT[], mk: MarketDef): TeamCard {
+  const ht = (m: FT) => m.hthg + m.htag >= 1;
+  let streak: TeamCard["streak"] = null;
+  if (ms.length) {
+    const goal = ht(ms[0]);
+    let cur = 0;
+    for (const m of ms) { if (ht(m) === goal) cur++; else break; }
+    let maxNo = 0, run = 0;
+    for (const m of ms) { if (ht(m)) run = 0; else { run++; if (run > maxNo) maxNo = run; } }
+    streak = { goal, cur, max_no: maxNo, last: ms.slice(0, 10).map((m) => (ht(m) ? 1 : 0)) };
+  }
+  const ok = usable(ms, mk);
+  const avg = (f: (m: FT) => number) => (ms.length ? Math.round((ms.reduce((a, m) => a + f(m), 0) / ms.length) * 100) / 100 : null);
+  const isHome = (m: FT) => m.homeId === teamId;
+  return {
+    name, role, n: ms.length, streak, mk: { hits: ok.filter((m) => mk.check(m)).length, n: ok.length },
+    total: avg((m) => m.hg + m.ag), gf: avg((m) => (isHome(m) ? m.hg : m.ag)), ga: avg((m) => (isHome(m) ? m.ag : m.hg)),
+    ht: avg((m) => m.hthg + m.htag),
   };
 }

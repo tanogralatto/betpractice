@@ -51,8 +51,20 @@ export interface CriteriaRow {
   avg: number | null; min: number | null; n: number; pass: boolean;
   /** true = calculado con todas las competiciones («Analizar como el Escáner») */
   exact: boolean;
-  items: { key: string; label: string; hits: number; valid: number; n: number; pct: number | null; status: "ok" | "no" | "ne" | "off" }[];
+  items: { key: string; label: string; kind: CriterionCfg["kind"]; hits: number; valid: number; n: number; pct: number | null; status: "ok" | "no" | "ne" | "off" }[];
+  /** criterios que llegaron a los partidos válidos (si es 0, no hay promedio) */
+  evaluable: number;
+  /** copa sin analizar: con los partidos del torneo casi nunca alcanza */
+  cup?: boolean;
 }
+/** Bloque de un equipo en la tarjeta del Escáner. */
+export interface TeamCard {
+  name: string; role: "local" | "visita"; n: number;
+  streak: { goal: boolean; cur: number; max_no: number; last: number[] } | null;
+  mk: { hits: number; n: number };
+  total: number | null; gf: number | null; ga: number | null; ht: number | null;
+}
+export interface EscanerCard { criteria: CriteriaRow | null; home: TeamCard; away: TeamCard; scope: string }
 
 export interface Filters {
   markets?: Record<string, { real?: Range; book?: Range; value?: Range }>;
