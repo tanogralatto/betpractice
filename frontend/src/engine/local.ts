@@ -10,7 +10,7 @@ import { load as loadStore, newId, save } from "./store";
 import { FT, MatchData, finished, ga, gf } from "./types";
 import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
-import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, listSharedPresets, publishSharedFavs, publishSharedPresets, unfollowInTelegram } from "../data/cloud";
+import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, listSharedPresets, listSharedProfiles, publishSharedFavs, publishSharedPresets, publishSharedProfiles, unfollowInTelegram } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
 import { confirmLeagueType, h2hGames, h2hKey, isCup, loadLeagueSeasons, teamGames, teamKey } from "../data/repo";
 import { hasCopy } from "../data/tiered";
@@ -425,7 +425,72 @@ function schedulePresets(ms = 2000) {
   clearTimeout(presetsTimer);
   presetsTimer = setTimeout(() => {
     void publishSharedPresets(loadStore().presets).then((ran) => { if (ran) presetsPubDone = true; });
+    // mis perfiles (no las copias de los de otra persona), con toda su configuración
+    const own = loadStore().profiles.filter((p) => !p.shared_from).map((p) => {
+      const f = fullProfile(p);
+      return { id: p.id, name: p.name, config: {
+        name: p.name, fav_leagues: p.fav_leagues, fav_markets: p.fav_markets, fav_stats: p.fav_stats,
+        fav_streaks: p.fav_streaks, fav_bookmakers: p.fav_bookmakers,
+        real_odds: f.real_odds_profile, ppg: f.ppg_profile, stats: f.stats_profile, streaks: f.streaks_profile, criteria: f.criteria_profile ?? null,
+      } };
+    });
+    void publishSharedProfiles(own);
   }, ms);
+}
+
+/** Trae los perfiles de las demás personas como copias que se actualizan solas («Nombre (Juan)»).
+ *  Sus sub-perfiles se buscan entre los míos con la misma configuración; si no hay, se agregan.
+ *  Nunca se tocan mis perfiles. Devuelve si cambió algo. */
+async function syncSharedProfiles(): Promise<boolean> {
+  if (repo.mode !== "api") return false;
+  const list = await listSharedProfiles();
+  if (!list) return false; // no se pudo leer: no se borra nada
+  const s = loadStore();
+  s.criteria = s.criteria ?? [];
+  const same = (a: any, b: any) => { const { id: _a, name: _b, ...x } = a ?? {}; const { id: _c, name: _d, ...y } = b ?? {}; return JSON.stringify(x) === JSON.stringify(y); };
+  const sub = (k: SubKind, o: any, owner: string): number | null => {
+    if (!o) return null;
+    const found = (s.subs[k] as any[]).find((x) => same(x, o));
+    if (found) return found.id;
+    const n = { ...o, id: newId(s), name: `${o.name} (${owner})` };
+    (s.subs[k] as any[]).push(n);
+    return n.id;
+  };
+  const crit = (o: CriteriaProfile | null, owner: string): number | null => {
+    if (!o) return null;
+    const found = s.criteria!.find((x) => JSON.stringify(x.items) === JSON.stringify(o.items));
+    if (found) return found.id;
+    const n = { ...o, id: newId(s), name: `${o.name} (${owner})` };
+    s.criteria!.push(n);
+    return n.id;
+  };
+  let changed = false;
+  const keys = new Set<string>();
+  for (const d of list) {
+    const key = `${d.by}_${d.id}`, c = d.config as any;
+    keys.add(key);
+    const fields = {
+      name: `${c.name} (${d.name})`, shared_from: key, shared_owner: d.name,
+      real_odds_profile_id: sub("real_odds", c.real_odds, d.name), ppg_profile_id: sub("ppg", c.ppg, d.name),
+      stats_profile_id: sub("stats", c.stats, d.name), streaks_profile_id: sub("streaks", c.streaks, d.name),
+      criteria_profile_id: crit(c.criteria, d.name),
+      fav_leagues: c.fav_leagues ?? [], fav_markets: c.fav_markets ?? [], fav_stats: c.fav_stats ?? [],
+      fav_streaks: c.fav_streaks ?? [], fav_bookmakers: c.fav_bookmakers ?? [],
+    };
+    const cur = s.profiles.find((p) => p.shared_from === key);
+    if (!cur) { s.profiles.push({ id: newId(s), is_active: false, ...fields }); changed = true; }
+    else if (JSON.stringify({ ...cur, id: 0, is_active: false }) !== JSON.stringify({ ...cur, ...fields, id: 0, is_active: false })) { Object.assign(cur, fields); changed = true; }
+  }
+  // los que esa persona borró
+  const gone = s.profiles.filter((p) => p.shared_from && !keys.has(p.shared_from));
+  if (gone.length) {
+    const wasActive = gone.some((p) => p.is_active);
+    s.profiles = s.profiles.filter((p) => !gone.includes(p));
+    if (wasActive || !s.profiles.some((p) => p.is_active)) s.profiles[0].is_active = true;
+    changed = true;
+  }
+  if (changed) save(s);
+  return changed;
 }
 /** Presets de las demás personas, para cargarlos (no se pueden borrar ni cambiar). */
 export interface OtherPreset { key: string; owner: string; preset: Preset }
@@ -696,6 +761,7 @@ export const localApi = {
     const p = { id: newId(s), is_active: false, ...clean(b) };
     s.profiles.push(p);
     save(s);
+    schedulePresets();
     return ok(fullProfile(p));
   },
   saveProfile: (id: number, b: Partial<UserProfile>) => {
@@ -704,6 +770,7 @@ export const localApi = {
     if (!p) return Promise.reject(new Error("Perfil no encontrado"));
     Object.assign(p, clean(b));
     save(s);
+    schedulePresets(); // los demás ven el cambio
     // si cambió el nombre, mis favoritos marcados con este perfil pasan al nombre nuevo
     const f = favMap();
     if (retagProfiles(f)) saveFavs(f);
@@ -722,6 +789,7 @@ export const localApi = {
     s.profiles = s.profiles.filter((p) => p.id !== id);
     if (was) s.profiles[0].is_active = true;
     save(s);
+    schedulePresets();
     return ok({ ok: true });
   },
   // criterios (método Escáner)
@@ -796,6 +864,7 @@ export const localApi = {
     return ok(p as Preset);
   },
   sharedPresets: sharedPresetList,
+  syncSharedProfiles,
   deletePreset: (id: number) => {
     const s = loadStore();
     s.presets = s.presets.filter((p) => p.id !== id);

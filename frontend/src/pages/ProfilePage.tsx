@@ -229,7 +229,8 @@ export default function ProfilePage({ catalog, leagues, profiles, reload }: {
             const p = await api.createProfile({
               name: newName.trim(), real_odds_profile_id: sel.real_odds_profile_id, ppg_profile_id: sel.ppg_profile_id,
               stats_profile_id: sel.stats_profile_id, streaks_profile_id: sel.streaks_profile_id, criteria_profile_id: sel.criteria_profile_id ?? null,
-              fav_markets: ["ou_ht_over_0_5"], fav_bookmakers: ["best"],
+              fav_markets: sel.shared_from ? sel.fav_markets : ["ou_ht_over_0_5"], fav_bookmakers: sel.shared_from ? sel.fav_bookmakers : ["best"],
+              ...(sel.shared_from ? { fav_leagues: sel.fav_leagues, fav_stats: sel.fav_stats, fav_streaks: sel.fav_streaks } : {}),
             });
             setSelId(p.id); setNewName("");
           }, "Perfil creado")}>Crear</button>
@@ -241,14 +242,20 @@ export default function ProfilePage({ catalog, leagues, profiles, reload }: {
           <input className="title-input" value={draft.name} onChange={(e) => upd({ name: e.target.value })} />
           <div className="row">
             {!sel.is_active && <button onClick={() => run(() => api.activateProfile(sel.id), "Perfil activado")}>Activar</button>}
-            <button className="ghost danger" disabled={profiles.length <= 1} onClick={() => {
+            <button className="ghost danger" disabled={profiles.length <= 1 || !!sel.shared_from} title={sel.shared_from ? "Es de otra persona: vuelve a aparecer mientras lo tenga" : ""} onClick={() => {
               if (confirm(`¿Borrar el perfil “${sel.name}”?`)) run(async () => { await api.deleteProfile(sel.id); setSelId(profiles.find((p) => p.id !== sel.id)!.id); }, "Perfil borrado");
             }}>Borrar</button>
-            <button className="primary" onClick={save}>Guardar</button>
+            <button className="primary" onClick={save} disabled={!!sel.shared_from}>Guardar</button>
           </div>
         </div>
         {msg && <div className="ok-msg">{msg}</div>}
         {err && <div className="error">{err}</div>}
+        {sel.shared_from && (
+          <div className="notice small">
+            Este perfil es de <b>{sel.shared_owner}</b>: se actualiza solo cuando lo cambia. Lo podés <b>activar</b> y usar en Pre partido.
+            Para modificarlo, escribí un nombre en «Nombre del perfil nuevo» (a la izquierda) y tocá <b>Crear</b>: se crea una copia tuya con esta configuración.
+          </div>
+        )}
 
         <div className="cols">
           <div>
@@ -277,7 +284,7 @@ export default function ProfilePage({ catalog, leagues, profiles, reload }: {
             </Section>
           </div>
         </div>
-        <div className="row-end"><button className="primary" onClick={save}>Guardar perfil</button></div>
+        <div className="row-end"><button className="primary" onClick={save} disabled={!!sel.shared_from}>Guardar perfil</button></div>
       </main>
     </div>
   );

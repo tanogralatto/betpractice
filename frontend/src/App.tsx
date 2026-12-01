@@ -41,6 +41,11 @@ export default function App() {
   }, []);
 
   const reloadProfiles = useCallback(async () => setProfiles(await api.profiles()), []);
+  // perfiles de las demás personas: al abrir (cuando ya hay sesión) y cada vez que se cambia de pestaña
+  useEffect(() => {
+    const t = setTimeout(() => api.syncSharedProfiles().then((ch) => { if (ch) reloadProfiles(); }).catch(() => undefined), 4000);
+    return () => clearTimeout(t);
+  }, [tab, reloadProfiles]);
 
   useEffect(() => {
     Promise.all([api.catalog(), api.profiles(), api.meta()])
