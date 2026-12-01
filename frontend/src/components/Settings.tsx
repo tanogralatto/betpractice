@@ -33,7 +33,7 @@ export default function Settings({ onClose, onChanged }: { onClose: () => void; 
       <h4>Cuenta de Google (sincronizar)</h4>
       {cloud.user ? (
         <>
-          <p className="ok-msg small">✔ Conectado como <b>{cloud.user.email}</b>. Perfiles, presets y Mis partidos (con tus apuestas) se guardan en tu cuenta y son los mismos en la compu y el teléfono.</p>
+          <p className="ok-msg small">✔ Conectado como <b>{cloud.user.email}</b>. Perfiles, presets y Favoritos (con tus apuestas) se guardan en tu cuenta y son los mismos en la compu y el teléfono.</p>
           <div className="row">
             <button disabled={syncState.busy} onClick={() => run(async () => { await syncNow(); onChanged(); return "Sincronizado."; })}>
               {syncState.busy ? "Sincronizando…" : "Sincronizar ahora"}
@@ -45,7 +45,7 @@ export default function Settings({ onClose, onChanged }: { onClose: () => void; 
         </>
       ) : (
         <>
-          <p className="muted small">Entrá con la misma cuenta de Google que usás en tu otra app para tener los mismos perfiles, presets y Mis partidos en todos tus dispositivos.</p>
+          <p className="muted small">Entrá con la misma cuenta de Google que usás en tu otra app para tener los mismos perfiles, presets y Favoritos en todos tus dispositivos.</p>
           <button className="primary" disabled={busy} onClick={() => run(async () => { await signIn(); return "Listo, ya estás conectado."; })}>Entrar con Google</button>
         </>
       )}

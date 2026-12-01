@@ -3,39 +3,47 @@ import type { Row } from "../api";
 import { cloud, sendToTelegram, TG_DEST_NAME, TgDest, TgFav } from "../data/cloud";
 import { Modal } from "./common";
 
-/** Grupos de Telegram que se ofrecen (los que ya tenga un partido se muestran igual, para poder sacarlo). */
-export const TG_OFFER: TgDest[] = ["common", "aeg"];
+/** Grupos VIP que se ofrecen (si un partido ya tiene otro, también se muestra para poder sacarlo). */
+export const VIP_OFFER: TgDest[] = ["aeg"];
 const LAST = "cr:enviar-a"; // última elección, para proponerla la próxima vez
 
-/** Ventana «Enviar a» de la ⭐ (como en el Escáner): grupos de Telegram y/o Mis partidos. */
-export default function SendDialog({ row, marketKey, marketName, profileName, inMine, tg, onToggleMine, onClose, onDone }: {
-  row: Row; marketKey: string; marketName: string; profileName: string; inMine: boolean; tg: TgFav | null;
-  onToggleMine: (on: boolean) => void; onClose: () => void; onDone: () => void;
+/** ¿Se puede mandar a Telegram? El programa de alertas sigue Over 0.5 1T por jugarse. */
+export const telegramOk = (marketKey: string | null | undefined, status: string) =>
+  (marketKey ?? "ou_ht_over_0_5") === "ou_ht_over_0_5" && status === "NS" && !!cloud.user;
+
+/** Ventana «Enviar a» de la ⭐: ⭐ Favoritos (Mis partidos + grupo ⭐ Favoritos de Telegram) y/o 💎 VIP. */
+export default function SendDialog({ row, marketKey, marketName, profileName, inFav, tg, onToggleFav, onClose, onDone }: {
+  row: Row; marketKey: string; marketName: string; profileName: string; inFav: boolean; tg: TgFav | null;
+  onToggleFav: (on: boolean) => void; onClose: () => void; onDone: () => void;
 }) {
-  // Telegram: solo Over 0.5 1T por jugarse (el programa de alertas sigue ese mercado) y con sesión iniciada
-  const canTg = marketKey === "ou_ht_over_0_5" && row.status === "NS" && !!cloud.user;
-  const last = (() => { try { return JSON.parse(localStorage.getItem(LAST) ?? "null"); } catch { return null; } })() as { dests: TgDest[]; mine: boolean } | null;
-  const isNew = !inMine && !tg;
-  const [dests, setDests] = useState<TgDest[]>(tg ? tg.dests : isNew && canTg ? (last?.dests ?? ["common"]) : []);
-  const [mine, setMine] = useState<boolean>(isNew ? (last?.mine ?? true) : inMine);
+  const canTg = telegramOk(marketKey, row.status);
+  const last = (() => { try { return JSON.parse(localStorage.getItem(LAST) ?? "null"); } catch { return null; } })() as { fav: boolean; vip: TgDest[] } | null;
+  const isNew = !inFav && !tg;
+  const curVip = (tg?.dests ?? []).filter((d) => d !== "common");
+  const [fav, setFav] = useState<boolean>(isNew ? (last?.fav ?? true) : inFav);
+  const [vip, setVip] = useState<TgDest[]>(isNew ? (canTg ? last?.vip ?? [] : []) : curVip);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const offer = [...TG_OFFER, ...(tg?.dests ?? []).filter((d) => !TG_OFFER.includes(d))];
-  const flip = (d: TgDest) => setDests((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]));
+  const offer = [...VIP_OFFER, ...curVip.filter((d) => !VIP_OFFER.includes(d))];
+  const flip = (d: TgDest) => setVip((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]));
 
   const save = async () => {
     setBusy(true); setErr("");
     try {
-      if (canTg && (tg || dests.length)) {
-        const r = await sendToTelegram({
-          id: row.id, kickoff: row.kickoff, home: row.home.name, away: row.away.name, league: row.league.name,
-          country: row.league.country, profile: profileName,
-        }, dests);
-        if (r === "denied") { setErr("Tu cuenta no puede mandar a Telegram: tiene que estar aprobada en el Escáner (Accesos)."); return; }
-        if (r === "error") { setErr("No se pudo guardar en Telegram. Probá de nuevo."); return; }
+      if (canTg) {
+        // grupos de Telegram: ⭐ Favoritos si está en Favoritos, más los VIP elegidos
+        const dests: TgDest[] = [...(fav ? (["common"] as TgDest[]) : []), ...vip];
+        if (tg || dests.length) {
+          const r = await sendToTelegram({
+            id: row.id, kickoff: row.kickoff, home: row.home.name, away: row.away.name, league: row.league.name,
+            country: row.league.country, profile: profileName,
+          }, dests);
+          if (r === "denied") { setErr("Tu cuenta no puede mandar a Telegram: tiene que estar aprobada en el Escáner (Accesos)."); return; }
+          if (r === "error") { setErr("No se pudo guardar en Telegram. Probá de nuevo."); return; }
+        }
       }
-      if (mine !== inMine) onToggleMine(mine);
-      try { localStorage.setItem(LAST, JSON.stringify({ dests, mine })); } catch { /* nada */ }
+      if (fav !== inFav) onToggleFav(fav);
+      try { localStorage.setItem(LAST, JSON.stringify({ fav, vip })); } catch { /* nada */ }
       onDone();
       onClose();
     } finally { setBusy(false); }
@@ -45,16 +53,19 @@ export default function SendDialog({ row, marketKey, marketName, profileName, in
     <Modal title="Enviar a…" onClose={onClose}>
       <p><b>{row.home.name} vs {row.away.name}</b><br /><span className="muted small">{row.league.country} · {row.league.name} · {row.kickoff.slice(11, 16)} · {marketName} · perfil {profileName}</span></p>
       <div className="send-list">
-        <div className="muted small">📲 Telegram (los avisa el programa de alertas)</div>
-        {canTg ? offer.map((d) => (
-          <label key={d} className="switch"><input type="checkbox" checked={dests.includes(d)} onChange={() => flip(d)} /> {TG_DEST_NAME[d]}</label>
-        )) : (
-          <div className="muted small">{!cloud.user ? "Entrá con Google para mandar a Telegram." : row.status !== "NS" ? "El partido ya empezó." : "Solo para Over 0.5 1T (elegilo como mercado principal)."}</div>
+        <label className="switch"><input type="checkbox" checked={fav} onChange={(e) => setFav(e.target.checked)} /> <b>⭐ Favoritos</b>
+          <span className="muted small"> {canTg ? "(con alerta en el grupo ⭐ Favoritos de Telegram)" : "(sin alerta de Telegram)"}</span></label>
+        {offer.map((d) => (
+          <label key={d} className={`switch ${canTg ? "" : "disabled"}`}><input type="checkbox" disabled={!canTg} checked={vip.includes(d)} onChange={() => flip(d)} /> <b>{TG_DEST_NAME[d]}</b>
+            <span className="muted small"> (Favoritos VIP)</span></label>
+        ))}
+        {!canTg && (
+          <div className="muted small">
+            Telegram: {!cloud.user ? "entrá con Google para mandar alertas." : row.status !== "NS" ? "el partido ya empezó." : "solo para Over 0.5 1T (elegilo como mercado principal)."}
+          </div>
         )}
-        <div className="muted small" style={{ marginTop: 8 }}>📒 betpractice</div>
-        <label className="switch"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Mis partidos <span className="muted small">(apuestas, resultado y ROI por perfil)</span></label>
       </div>
-      {tg && !dests.length && canTg && <p className="muted small">Sin grupos de Telegram se quita del seguimiento (también del Escáner).</p>}
+      {tg && !fav && !vip.length && canTg && <p className="muted small">Sin ningún grupo se quita del seguimiento de Telegram.</p>}
       {err && <div className="error">{err}</div>}
       <div className="row-end">
         <button className="ghost" onClick={onClose}>Cancelar</button>
