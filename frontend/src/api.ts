@@ -111,6 +111,10 @@ export interface PrematchResponse {
   countries: { country: string; code: string | null; flag?: string | null; count: number; league_ids: number[]; leagues?: { id: number; name: string; count: number }[] }[];
   loading?: number;
   pending_leagues?: number;
+  /** partidos que se pueden analizar como el Escáner (también los que el filtro esconde) */
+  analyze_ids?: number[];
+  /** escondidos por los filtros: sin datos bajados todavía, con «pocos datos», o que no cumplen */
+  hidden?: { pending: number; weak: number; other: number };
   waiting?: boolean;
   waiting_leagues?: number;
   pending_calls?: number;
