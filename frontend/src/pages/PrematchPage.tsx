@@ -338,7 +338,7 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
             </div>
           )}
           <MatchList rows={data?.rows ?? []} markets={markets} stats={stats} streaks={streaks} catalog={catalog}
-            isFav={(id) => favs.has(id)} onFav={(r) => { setFavs(api.toggleFavorite(r, markets[0], profile.name)); onFavCount(api.favoriteIds().size); }}
+            isFav={(id) => favs.has(id)} onFav={(r) => { setFavs(api.toggleFavorite(r, markets[0], profile.id)); onFavCount(api.favoriteIds().size); }}
             onTeams={setTeamsRow} onSample={setSampleRow}
             profileId={profileId} onAnalyzed={() => { setArmed(true); setTick((x) => x + 1); }}
             empty={data ? "No hay partidos que cumplan los filtros para esta fecha." : ""} />
