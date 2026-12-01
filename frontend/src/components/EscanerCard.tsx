@@ -69,7 +69,7 @@ export default function EscanerCardModal({ row, market, marketName, profileId, o
     <Modal title={`${row.home.name} vs ${row.away.name}`} onClose={onClose} wide>
       <div className="row-between">
         <span className="muted small">{row.kickoff.slice(8, 10)}/{row.kickoff.slice(5, 7)} · {row.kickoff.slice(11, 16)} · {row.league.country} · {row.league.name} · {marketName}</span>
-        {c && <b className={`crit-big ${critBand(c.avg)}`}>{pct(c.avg)}</b>}
+        {c && <b className={`crit-big ${c.weak ? "h0" : critBand(c.avg)}`} title={c.weak ? "Pocos datos: ningún criterio llega a los partidos mínimos" : ""}>{pct(c.avg)}</b>}
       </div>
       {err && <div className="error">{err}</div>}
       {!card && !err && <p className="muted">Analizando como el Escáner… (hasta 3 consultas; en copas, hasta 3 más una sola vez por copa)</p>}

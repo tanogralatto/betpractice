@@ -160,7 +160,7 @@ function buildRow(m: MatchData, p: UserProfile, markets: string[], stats: string
     };
     row.criteria = evalCriteria(cp, src, m.homeId, m.awayId, mk0, !!ex);
     // en copas, con los partidos del torneo casi nunca alcanza: se pide analizar
-    if (!ex && isCup(m.leagueId)) row.criteria = { ...row.criteria, cup: true, avg: null, min: null, pass: false };
+    if (!ex && isCup(m.leagueId)) row.criteria = { ...row.criteria, cup: true, weak: true, pass: false };
   }
   return row;
 }
@@ -194,7 +194,8 @@ function byCriteria(sort: string): ((a: Row, b: Row) => number) | null {
   const f = sort === "crit_avg" ? "avg" : sort === "crit_min" ? "min" : null;
   if (!f) return null;
   return (a, b) => {
-    const x = a.criteria?.[f] ?? null, y = b.criteria?.[f] ?? null;
+    const v = (r: Row) => (r.criteria && !r.criteria.weak ? r.criteria[f] : null); // «pocos datos» va al final
+    const x = v(a), y = v(b);
     if (x === null || y === null) return x === y ? SORTS.time(a, b) : x === null ? 1 : -1;
     return y - x || SORTS.time(a, b);
   };
