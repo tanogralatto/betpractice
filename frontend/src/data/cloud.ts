@@ -480,7 +480,7 @@ export async function listSharedFavs(): Promise<SharedFav[] | null> {
 // cargarlos: no se pueden borrar ni cambiar los de otro). Nunca se borra un preset guardado en el
 // navegador: solo se publica o se quita de la nube el documento propio. Requiere PRESETS_RULES.
 const SHARED_PRESETS = "cuotasreales_presets";
-export interface SharedPreset { by: string; name: string; id: number; preset_name: string; config: unknown; t: number }
+export interface SharedPreset { by: string; name: string; id: number; preset_name: string; config: unknown; t: number; kind?: "profile" }
 const PUBP = "cr:presets-publicado";
 
 export async function publishSharedPresets(presets: { id: number; name: string; config: unknown }[]): Promise<boolean> {
@@ -521,9 +521,54 @@ export async function listSharedPresets(): Promise<SharedPreset[]> {
     const { db, F } = await load();
     const snap = await withTimeout(F.getDocs(F.collection(db, SHARED_PRESETS)), 12000, "presets");
     sharedPresets.disabled = false;
-    return snap.docs.map((d) => d.data() as SharedPreset).filter((x) => x.by !== cloud.user!.uid);
+    return snap.docs.map((d) => d.data() as SharedPreset).filter((x) => x.by !== cloud.user!.uid && x.kind !== "profile");
   } catch (e) {
     if (isDenied(e)) sharedPresets.disabled = true;
     return [];
+  }
+}
+
+// --- Perfiles compartidos -------------------------------------------------------------------------
+// Van en la misma colección que los presets (misma regla de Firebase), con kind "profile" y el id
+// corrido en PROFILE_OFFSET para no chocar con los presets.
+export const PROFILE_OFFSET = 1_000_000;
+const PUBF = "cr:perfiles-publicado";
+export async function publishSharedProfiles(profiles: { id: number; name: string; config: unknown }[]): Promise<boolean> {
+  if (!favsReady()) return false;
+  const uid = cloud.user!.uid;
+  let pub: Record<string, string> = {};
+  try { pub = JSON.parse(localStorage.getItem(`${PUBF}:${uid}`) ?? "{}"); } catch { /* nada */ }
+  try {
+    const { db, F } = await load();
+    const now = new Set<string>();
+    for (const p of profiles) {
+      const k = String(PROFILE_OFFSET + p.id), ver = JSON.stringify([p.name, p.config]);
+      now.add(k);
+      if (pub[k] === ver) continue;
+      const doc: SharedPreset = { by: uid, name: myName(), id: PROFILE_OFFSET + p.id, preset_name: p.name, config: p.config, t: Date.now(), kind: "profile" };
+      await withTimeout(F.setDoc(F.doc(db, SHARED_PRESETS, `${uid}_${k}`), JSON.parse(JSON.stringify(doc))), 10000, "perfiles");
+      pub[k] = ver;
+    }
+    for (const k of Object.keys(pub)) {
+      if (now.has(k)) continue;
+      await withTimeout(F.deleteDoc(F.doc(db, SHARED_PRESETS, `${uid}_${k}`)), 10000, "perfiles");
+      delete pub[k];
+    }
+  } catch (e) {
+    if (isDenied(e)) { sharedPresets.disabled = true; emit(); }
+  } finally {
+    try { localStorage.setItem(`${PUBF}:${uid}`, JSON.stringify(pub)); } catch { /* nada */ }
+  }
+  return true;
+}
+/** Perfiles de las demás personas. null = no se pudo leer (sin sesión, sin permiso o sin conexión). */
+export async function listSharedProfiles(): Promise<SharedPreset[] | null> {
+  if (!cloud.user) return null;
+  try {
+    const { db, F } = await load();
+    const snap = await withTimeout(F.getDocs(F.collection(db, SHARED_PRESETS)), 12000, "perfiles");
+    return snap.docs.map((d) => d.data() as SharedPreset).filter((x) => x.by !== cloud.user!.uid && x.kind === "profile");
+  } catch {
+    return null;
   }
 }

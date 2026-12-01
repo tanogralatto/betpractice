@@ -29,6 +29,9 @@ export interface UserProfile {
   ppg_profile: PpgProfile | null;
   stats_profile: SeasonProfile | null;
   streaks_profile: SeasonProfile | null;
+  /** perfil de otra persona (copia que se actualiza sola): «uid_id» y su nombre */
+  shared_from?: string;
+  shared_owner?: string;
   /** criterios del método Escáner (null = no se usan) */
   criteria_profile_id?: number | null;
   criteria_profile?: CriteriaProfile | null;
