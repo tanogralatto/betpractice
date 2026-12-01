@@ -39,3 +39,17 @@ export function rowPasses(row: Row, f?: Filters | null): boolean {
   const misc = f.misc ?? {};
   return inRange(row.home.ppg, misc.ppg_home) && inRange(row.away.ppg, misc.ppg_away) && inRange(row.sample_n, misc.sample_n);
 }
+
+/** Cuántos filtros tienen algún valor (un rango vacío o una casilla destildada no cuentan). */
+export function countFilters(f?: Filters | null): number {
+  if (!f) return 0;
+  let n = 0;
+  const has = (r?: Range | null) => !!r && ((r[0] !== null && r[0] !== undefined) || (r[1] !== null && r[1] !== undefined));
+  for (const sec of ["markets", "stats", "streaks"] as const)
+    for (const v of Object.values((f as any)[sec] || {})) for (const r of Object.values(v as any)) if (has(r as Range)) n++;
+  for (const r of Object.values(f.misc || {})) if (has(r as Range)) n++;
+  if (f.criteria?.pass) n++;
+  if (has(f.criteria?.avg)) n++;
+  if (has(f.criteria?.min)) n++;
+  return n;
+}

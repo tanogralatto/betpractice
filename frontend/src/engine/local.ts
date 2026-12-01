@@ -5,7 +5,7 @@ import type {
 } from "../api";
 import * as A from "./analysis";
 import { BEST, BOOKMAKERS, BOOKMAKER_KEYS, CATEGORIES, MARKETS, MARKETS_BY_KEY, STATS, STATS_BY_KEY, STREAKS, STREAKS_BY_KEY } from "./catalog";
-import { rowPasses } from "./filters";
+import { countFilters, rowPasses } from "./filters";
 import { load as loadStore, newId, save } from "./store";
 import { FT, MatchData, finished, ga, gf } from "./types";
 import * as AF from "../data/apiFootball";
@@ -259,8 +259,16 @@ async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
 
   let rows = selected.map((m) => buildRow(m, p, markets, stats, streaks, bookmaker, leagueReady(m.leagueId, extra)));
   if (req.hide_without_odds && markets.length) rows = rows.filter((r) => r.markets[markets[0]]?.book != null);
-  const hasFilters = !!req.filters && Object.keys(req.filters).length > 0;
+  // solo cuentan los filtros con algún valor (abrir Filtros y dejarlo vacío no esconde nada)
+  const hasFilters = countFilters(req.filters) > 0;
+  // partidos para «Analizar como el Escáner»: TODOS los que se están mirando, también los que el filtro esconde
+  // (si no, un partido con % gratis bajo o «pocos datos» nunca llegaría al % del Escáner)
+  const analyze_ids = rows.filter((r) => r.criteria && !r.criteria.exact && !r.pending).map((r) => r.id);
+  const before_n = rows.length;
+  const hidden_pending = hasFilters ? rows.filter((r) => r.pending).length : 0;
+  const hidden_weak = req.filters?.criteria ? rows.filter((r) => !r.pending && r.criteria?.weak && !rowPasses(r, req.filters)).length : 0;
   rows = rows.filter((r) => (r.pending && hasFilters ? false : rowPasses(r, req.filters)));
+  const hidden_other = before_n - rows.length - hidden_pending - hidden_weak;
   rows.sort(byMarket(req.sort, markets[0]) ?? byStreak(req.sort) ?? byCriteria(req.sort) ?? SORTS[req.sort] ?? SORTS.time);
   return {
     date: req.date, profile: { id: p.id, name: p.name }, markets, stats, streaks, bookmaker, rows,
@@ -275,6 +283,7 @@ async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
     }))
       .sort((a, b) => b.count - a.count || a.country.localeCompare(b.country)),
     loading: repo.loading.size,
+    analyze_ids, hidden: { pending: hidden_pending, weak: hidden_weak, other: Math.max(0, hidden_other) },
     pending_leagues: auto || !armed ? 0 : missing.length,
     waiting: !armed && repo.mode === "api",
     waiting_leagues: armed ? 0 : missing.length,

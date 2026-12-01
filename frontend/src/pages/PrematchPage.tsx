@@ -303,15 +303,22 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
           {data?.waiting && (
             <div className="notice">Elegí uno o varios países en <b>🌍 Países</b> para calcular cuotas y rachas.</div>
           )}
-          {data?.mode === "api" && data.rows.some((r) => r.criteria && !r.criteria.exact) && (() => {
-            const todo = data.rows.filter((r) => r.criteria && !r.criteria.exact);
+          {data?.hidden && nFilters > 0 && (data.hidden.pending > 0 || data.hidden.weak > 0) && (
+            <div className="notice small">
+              Además de los que no cumplen los filtros ({data.hidden.other}), están ocultos:
+              {data.hidden.pending > 0 && <> <b>{data.hidden.pending}</b> de ligas que todavía no se bajaron (elegí sus países o esperá a que terminen);</>}
+              {data.hidden.weak > 0 && <> <b>{data.hidden.weak}</b> con criterios de «pocos datos» (copas o pocos partidos): analizalos como el Escáner para que cuenten.</>}
+            </div>
+          )}
+          {data?.mode === "api" && (data.analyze_ids?.length ?? 0) > 0 && (() => {
+            const todo = data.analyze_ids!;
             return (
               <div className="row crit-banner">
-                <span className="muted small">Criterios calculados con los partidos de cada liga.</span>
+                <span className="muted small">Criterios calculados con los partidos de cada liga{nFilters > 0 ? " (el análisis incluye también los que el filtro esconde)" : ""}.</span>
                 <button disabled={exacting} onClick={async () => {
                   if (!confirm(`Analizar como el Escáner ${todo.length} partidos: usa los últimos partidos de cada equipo en todas las competiciones y el H2H. Puede gastar hasta ${todo.length * 3} consultas (menos si ya están guardados o los bajó tu amigo). ¿Seguir?`)) return;
                   setExacting(true); setArmed(true);
-                  try { await api.analyzeExact(todo.map((r) => r.id)); } finally { setExacting(false); setTick((x) => x + 1); }
+                  try { await api.analyzeExact(todo); } finally { setExacting(false); setTick((x) => x + 1); }
                 }}>{exacting ? "Analizando…" : `Analizar como el Escáner (${todo.length})`}</button>
               </div>
             );

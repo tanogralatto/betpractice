@@ -81,14 +81,4 @@ export default function FiltersDialog({ catalog, markets, stats, streaks, value,
   );
 }
 
-export function countFilters(f: Filters): number {
-  let n = 0;
-  const has = (r?: Range) => !!r && (r[0] !== null || r[1] !== null);
-  for (const sec of ["markets", "stats", "streaks"] as const)
-    for (const v of Object.values((f as any)[sec] || {})) for (const r of Object.values(v as any)) if (has(r as Range)) n++;
-  for (const r of Object.values(f.misc || {})) if (has(r as Range)) n++;
-  if (f.criteria?.pass) n++;
-  if (has(f.criteria?.avg)) n++;
-  if (has(f.criteria?.min)) n++;
-  return n;
-}
+export { countFilters } from "../engine/filters";
