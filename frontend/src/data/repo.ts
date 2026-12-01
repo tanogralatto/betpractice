@@ -279,3 +279,33 @@ export function setMode(m: Mode) {
   dayPromises.clear(); seasonPromises.clear(); oddsPromises.clear(); extraPromises.clear(); demoLoaded = null;
   changed();
 }
+
+/** Baja (o toma de lo guardado) la temporada actual y `back` anteriores de un torneo, y espera a que estén. */
+export async function loadLeagueSeasons(league: number, back: number): Promise<void> {
+  if (repo.mode !== "api") return;
+  const cur = repo.currentSeason.get(league);
+  if (cur === undefined) return;
+  await Promise.all(Array.from({ length: back + 1 }, (_, i) => loadSeason(league, cur - i).catch(() => undefined)));
+}
+
+// Tipo de torneo (liga o copa): se pregunta una vez a la API y queda guardado en el navegador.
+const LTYPE = "cr:tipo-torneo";
+const CUP_NAME = /cup|copa|coupe|coppa|pokal|beker|ta[cç]a|kupa|puchar|pohar|cupa|trophy|shield|supercopa|super ?cup|champions league|europa league|conference league|libertadores|sudamericana|concacaf|afc |caf |friendl/i;
+function ltypes(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(LTYPE) ?? "{}"); } catch { return {}; }
+}
+/** ¿Es copa? Usa lo que dijo la API si ya se preguntó; si no, el nombre del torneo. */
+export function isCup(league: number): boolean {
+  const t = ltypes()[league];
+  if (t) return t === "Cup";
+  return CUP_NAME.test(repo.leagues.get(league)?.name ?? "");
+}
+export async function confirmLeagueType(league: number): Promise<boolean> {
+  if (repo.mode === "api" && !ltypes()[league]) {
+    try {
+      const t = await AF.leagueType(league);
+      if (t) { const all = ltypes(); all[league] = t; localStorage.setItem(LTYPE, JSON.stringify(all)); }
+    } catch { /* se queda con el nombre */ }
+  }
+  return isCup(league);
+}

@@ -287,3 +287,32 @@ button.chip { font: inherit; color: var(--text); }
 .crit-editor .crit-item input[type=number] { width: 58px; }
 .crit-editor .crit-item input[type=text] { width: 80px; }
 .crit-editor .crit-item select { max-width: 190px; }
+
+/* tarjeta como la del Escáner */
+.crit-hint { font-size: 12px; color: var(--muted); }
+.crit-big { font-size: 34px; font-weight: 800; }
+.crit-big.h4 { color: var(--pos); } .crit-big.h3 { color: #7ee787; } .crit-big.h2 { color: var(--main); } .crit-big.h1 { color: var(--neg); } .crit-big.h0 { color: var(--muted); }
+.tc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 6px; }
+.tc-col { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--panel2); }
+.tc-name { font-weight: 700; font-size: 15px; }
+.tc-role { font-size: 12px; margin-bottom: 6px; }
+.tc-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted); }
+.tc-streak { display: flex; align-items: center; gap: 8px; }
+.tc-big { font-size: 30px; font-weight: 800; }
+.tc-big.ok { color: var(--pos); } .tc-big.no { color: var(--neg); }
+.streak-tag { border: 1px solid currentColor; border-radius: 12px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
+.streak-tag.ok { color: var(--pos); } .streak-tag.no { color: var(--neg); }
+.tc-dots { display: flex; gap: 3px; margin: 6px 0 8px; }
+.tc-dots i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.tc-dots i.on { background: var(--pos); } .tc-dots i.off { border: 1.5px solid var(--muted); }
+.tc-kv { display: flex; justify-content: space-between; padding: 5px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.tc-note { margin-bottom: 10px; }
+.crit-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.crit-tile { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px; background: var(--panel2); }
+.crit-tile.st-ne { opacity: .6; }
+.crit-tile-h { font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--muted); }
+.crit-tile-f { font-size: 12px; color: var(--muted); }
+.crit-bar { height: 4px; border-radius: 2px; background: var(--border); margin-top: 4px; position: relative; overflow: hidden; }
+.crit-bar span { position: absolute; inset: 0 auto 0 0; }
+.crit-bar span.h4 { background: var(--pos); } .crit-bar span.h3 { background: #7ee787; } .crit-bar span.h2 { background: var(--main); } .crit-bar span.h1 { background: var(--neg); }
+@media (max-width: 700px) { .tc-cols { grid-template-columns: 1fr; } }

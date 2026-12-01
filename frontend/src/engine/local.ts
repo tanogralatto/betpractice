@@ -12,9 +12,9 @@ import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
 import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, listSharedPresets, publishSharedFavs, publishSharedPresets, unfollowInTelegram } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
-import { h2hGames, teamGames } from "../data/repo";
-import { evalCriteria, escanerDefault } from "./criteria";
-import type { CriteriaProfile } from "../api";
+import { confirmLeagueType, h2hGames, isCup, loadLeagueSeasons, teamGames } from "../data/repo";
+import { evalCriteria, escanerDefault, teamCard } from "./criteria";
+import type { CriteriaProfile, EscanerCard } from "../api";
 import { warmFromCache } from "../data/repo";
 import { LS } from "../data/storage";
 import { dayMatches, ensureLeagues, ensureOdds, history, leagueReady, loadDay, onChange, refresh, repo, setMode, warmOdds } from "../data/repo";
@@ -69,6 +69,29 @@ const exact = new Map<number, { home: FT[]; away: FT[]; h2h: FT[] }>();
 function exactSource(m: MatchData) { return exact.get(m.id) ?? null; }
 const before = (xs: MatchData[], m: MatchData): FT[] =>
   xs.filter((x): x is FT => finished(x) && x.id !== m.id && x.kickoff < m.kickoff).sort((a, b) => (a.kickoff > b.kickoff ? -1 : 1));
+/** Tarjeta como la del Escáner para un partido: analiza como el Escáner (todas las competiciones) y arma
+ *  el bloque de cada equipo con su liga (actual + anterior) o, si es copa, con esa copa (últimas 5 temporadas). */
+async function escanerCard(id: number, profileId: number | null, market: string): Promise<EscanerCard> {
+  const m = repo.matches.get(id);
+  if (!m) throw new Error("Partido no encontrado");
+  const p = getProfile(profileId), mk = MARKETS_BY_KEY[market] ?? MARKETS_BY_KEY.ou_ht_over_0_5;
+  await analyzeExact([id]);
+  const cup = await confirmLeagueType(m.leagueId);
+  const back = cup ? 4 : 1;
+  await loadLeagueSeasons(m.leagueId, back);
+  const h = history();
+  const win = h.seasonWindow(m.leagueId, m.seasonId, back);
+  const ms = (t: number) => h.teamMatches(m.leagueId, t, m.kickoff, "both", win);
+  const lg = repo.leagues.get(m.leagueId)?.name ?? "";
+  const ex = exactSource(m);
+  return {
+    criteria: p.criteria_profile && ex ? evalCriteria(p.criteria_profile, ex, m.homeId, m.awayId, mk, true) : null,
+    home: teamCard(repo.teams.get(m.homeId) ?? "Local", "local", m.homeId, ms(m.homeId), mk),
+    away: teamCard(repo.teams.get(m.awayId) ?? "Visita", "visita", m.awayId, ms(m.awayId), mk),
+    scope: cup ? `solo ${lg} · últimas 5 temporadas` : `solo ${lg} · temporada actual + anterior`,
+  };
+}
+
 /** Baja (o toma de lo guardado) los datos exactos de estos partidos. Devuelve cuántos quedaron listos. */
 async function analyzeExact(ids: number[]): Promise<number> {
   let n = 0;
@@ -136,6 +159,8 @@ function buildRow(m: MatchData, p: UserProfile, markets: string[], stats: string
       h2h: h.teamMatches(m.leagueId, m.homeId, m.kickoff, "both", null).filter((x) => x.homeId === m.awayId || x.awayId === m.awayId),
     };
     row.criteria = evalCriteria(cp, src, m.homeId, m.awayId, mk0, !!ex);
+    // en copas, con los partidos del torneo casi nunca alcanza: se pide analizar
+    if (!ex && isCup(m.leagueId)) row.criteria = { ...row.criteria, cup: true, avg: null, min: null, pass: false };
   }
   return row;
 }
@@ -656,6 +681,7 @@ export const localApi = {
     return ok({ ok: true });
   },
   analyzeExact,
+  escanerCard,
   subprofiles: <T,>(k: SubKind) => ok(loadStore().subs[k] as unknown as T[]),
   createSub: <T,>(k: SubKind, b: any) => {
     const s = loadStore();
