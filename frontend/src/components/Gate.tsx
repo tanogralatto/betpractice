@@ -38,7 +38,7 @@ export default function Gate() {
             <button className="primary" onClick={() => location.reload()}>Reintentar</button>
             <button disabled={busy} onClick={() => run(async () => { await Cache.wipe(); location.reload(); })}>Liberar espacio y reintentar</button>
             <p className="muted small">“Liberar espacio” borra solo los partidos y cuotas guardados de esta app (se vuelven a bajar solos).
-              No borra tus perfiles, Mis partidos, apuestas ni la clave.</p>
+              No borra tus perfiles, Favoritos, apuestas ni la clave.</p>
           </>
         )}
         {(err || (s === "login" && access.error)) && <div className="error">{err || access.error}</div>}

@@ -50,7 +50,7 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                   <div className="m-card-h">
                     <span className="m-league"><Flag flag={r.league.flag} title={r.league.country} /> <b>{r.league.name}</b></span>
                     <span className="m-right">
-                    <button className={`star ${isFav(r.id) ? "on" : ""}`} title={isFav(r.id) ? "Quitar de Mis partidos" : "Guardar en Mis partidos"}
+                    <button className={`star ${isFav(r.id) ? "on" : ""}`} title={isFav(r.id) ? "En Favoritos: tocá para cambiar a dónde está" : "Enviar a Favoritos o Favoritos VIP"}
                       onClick={() => onFav(r)}>{isFav(r.id) ? "★" : "☆"}</button>
                     {r.score
                       ? <span className="score" title={`Entretiempo ${r.score.ht[0]}-${r.score.ht[1]}`}>{r.score.ft[0]}-{r.score.ft[1]} <span className="muted small">({r.score.ht[0]}-{r.score.ht[1]})</span></span>

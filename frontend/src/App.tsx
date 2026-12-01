@@ -72,9 +72,9 @@ export default function App() {
         <nav>
           <button className={tab === "prematch" ? "on" : ""} onClick={() => setTab("prematch")}>Pre partido</button>
           <button className={tab === "favorites" ? "on" : ""} onClick={() => { setFavCount(api.favoriteIds().size); setTab("favorites"); }}>
-            ★ Mis partidos{favCount > 0 && <span className="badge">{favCount}</span>}
+            ⭐ Favoritos{favCount > 0 && <span className="badge">{favCount}</span>}
           </button>
-          <button className={tab === "telegram" ? "on" : ""} onClick={() => setTab("telegram")}>📲 Telegram</button>
+          <button className={tab === "telegram" ? "on" : ""} onClick={() => setTab("telegram")}>💎 Favoritos VIP</button>
           <button className={tab === "profile" ? "on" : ""} onClick={() => setTab("profile")}>Perfil</button>
         </nav>
         {meta?.provider === "api_football" && <ApiCounter />}

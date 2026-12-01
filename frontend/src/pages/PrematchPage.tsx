@@ -357,8 +357,8 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
 
       {sendRow && (
         <SendDialog row={sendRow} marketKey={markets[0]} marketName={mName[markets[0]] ?? markets[0]} profileName={profile.name}
-          inMine={favs.has(sendRow.id)} tg={tg.get(String(sendRow.id)) ?? null}
-          onToggleMine={() => { setFavs(api.toggleFavorite(sendRow, markets[0], profile.id)); onFavCount(api.favoriteIds().size); }}
+          inFav={favs.has(sendRow.id)} tg={tg.get(String(sendRow.id)) ?? null}
+          onToggleFav={() => { setFavs(api.toggleFavorite(sendRow, markets[0], profile.id)); onFavCount(api.favoriteIds().size); }}
           onDone={() => setTgTick((x) => x + 1)} onClose={() => setSendRow(null)} />
       )}
       {showFilters && (
