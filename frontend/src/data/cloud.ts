@@ -572,3 +572,65 @@ export async function listSharedProfiles(): Promise<SharedPreset[] | null> {
     return null;
   }
 }
+
+// --- Telegram: la lista que sigue el programa de alertas (⭐ Favoritos / 💎 VIP del Escáner) -------
+// Misma colección y mismo formato que el Escáner (tanoapp_favoritos): destinations = grupos a los que
+// se manda la alerta ('common' = ⭐ Favoritos, 'aeg' / 'datagol' = 💎 VIP, 'vip' = VIP anterior).
+// group / vipStrategy se completan como el Escáner, por compatibilidad.
+export const TG_DESTS = ["common", "aeg", "datagol", "vip"] as const;
+export type TgDest = (typeof TG_DESTS)[number];
+export const TG_DEST_NAME: Record<TgDest, string> = { common: "⭐ Favoritos", aeg: "💎 VIP AEG", datagol: "💎 VIP dataGol", vip: "💎 VIP (sin estrategia)" };
+export interface TgFav {
+  id: string; home: string; away: string; league: string; kickoff: string; market: string;
+  dests: TgDest[]; origen: string; guardadoPor: string; raw: Record<string, any>;
+}
+/** Grupos de un favorito, como los calcula el Escáner (también para lo guardado con el formato viejo). */
+function tgDests(f: any): TgDest[] {
+  if (Array.isArray(f?.destinations) && f.destinations.length) return TG_DESTS.filter((k) => f.destinations.includes(k));
+  if (String(f?.group ?? "common").toLowerCase() === "vip") {
+    const s = String(f?.vipStrategy ?? "").toLowerCase();
+    if (s === "aegprueba") return [];
+    return [s === "aeg" || s === "datagol" ? s : "vip"];
+  }
+  return ["common"];
+}
+function withTgDests(f: any, dests: TgDest[]) {
+  const d = TG_DESTS.filter((k) => dests.includes(k));
+  const vip = d.find((k) => k !== "common");
+  return { ...f, destinations: d, group: d.includes("common") || !vip ? "common" : "vip", vipStrategy: vip && vip !== "vip" ? vip : null, updatedAt: Date.now() };
+}
+/** Lo que sigue el programa de alertas. null = sin permiso (hay que estar aprobado en el Escáner) o sin sesión. */
+export async function listTelegramFavs(): Promise<TgFav[] | null> {
+  if (!cloud.user) return null;
+  try {
+    const { db, F } = await load();
+    const snap = await withTimeout(F.getDocs(F.collection(db, "tanoapp_favoritos")), 12000, "telegram");
+    return snap.docs.map((d) => {
+      const x = d.data() as any;
+      return {
+        id: d.id, home: x.home ?? x.fixture?.hn ?? "", away: x.away ?? x.fixture?.an ?? "", league: x.league ?? x.fixture?.ln ?? "",
+        kickoff: x.kickoff ?? x.fixture?.iso ?? "", market: x.market ?? "", dests: tgDests(x),
+        origen: x.origen === "betpractice" || (x.sources ?? []).includes("betpractice") ? "betpractice" : "Escáner",
+        guardadoPor: x.guardadoPor ?? "", raw: x,
+      };
+    }).filter((x) => x.dests.length);
+  } catch {
+    return null;
+  }
+}
+/** Cambia los grupos de un partido que ya sigue el programa (sin grupos = se quita del seguimiento). */
+export async function setTelegramDests(id: string, dests: TgDest[]): Promise<"ok" | "denied" | "error"> {
+  if (!cloud.user) return "denied";
+  try {
+    const { db, F } = await load();
+    const ref = F.doc(db, "tanoapp_favoritos", id);
+    if (!dests.length) { await withTimeout(F.deleteDoc(ref), 10000, "telegram"); return "ok"; }
+    const cur = await F.getDoc(ref);
+    if (!cur.exists()) return "error";
+    const next = withTgDests(cur.data(), dests);
+    await withTimeout(F.setDoc(ref, JSON.parse(JSON.stringify({ ...next, guardadoPor: cloud.user.email ?? "", actualizado: Date.now() }))), 10000, "telegram");
+    return "ok";
+  } catch (e: any) {
+    return /permission/i.test(e?.code ?? e?.message ?? "") ? "denied" : "error";
+  }
+}

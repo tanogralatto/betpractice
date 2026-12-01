@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, Catalog, Row } from "../api";
 import type { FavSnap, FavoritesResponse } from "../engine/local";
-import { access, sharedFavs } from "../data/cloud";
+import { access, cloud, followInTelegram, listTelegramFavs, setTelegramDests, sharedFavs, TgDest, TgFav } from "../data/cloud";
+import { TgChips } from "./TelegramPage";
 import { FAVS_RULES } from "../components/SharedPanel";
 import MatchList from "../components/MatchList";
 import { SampleModal, TeamMatchesModal } from "../components/MatchModals";
@@ -221,6 +222,20 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
 
   const mName = (k: string | null) => catalog.markets.find((m) => m.key === k)?.name ?? k ?? "";
   const refresh = () => setTick((x) => x + 1);
+  // seguimiento de Telegram (la lista del Escáner), para elegir los grupos de cada partido
+  const [tg, setTg] = useState<Map<string, TgFav> | null>(null);
+  const [tgTick, setTgTick] = useState(0);
+  useEffect(() => { listTelegramFavs().then((l) => setTg(l ? new Map(l.map((x) => [x.id, x])) : null)); }, [tgTick]);
+  const setGroups = async (s: FavSnap, dests: TgDest[]) => {
+    const id = String(s.id);
+    if (!tg?.has(id)) {
+      // todavía no lo sigue: se agrega (como al marcar ⭐) y después se le ponen los grupos elegidos
+      const r = await followInTelegram({ id: s.id, kickoff: s.kickoff, home: s.home, away: s.away, league: s.league, country: s.country ?? "" });
+      if (r === "denied") { alert("Tu cuenta no puede escribir en el seguimiento de Telegram: tiene que estar aprobada en el Escáner."); return; }
+    }
+    await setTelegramDests(id, dests);
+    setTgTick((x) => x + 1);
+  };
   const toggle = (r: Row) => { api.toggleFavorite(r, data?.markets[0]); refresh(); };
   const profiles = useMemo(() => (data ? [...new Set(Object.values(data.saved).map((x) => x.profile ?? "Sin perfil"))].sort() : []), [data]);
   const inProf = (x?: FavSnap) => !prof || (x?.profile ?? "Sin perfil") === prof;
@@ -241,8 +256,16 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
           {s.value != null && <> · <span className={s.value > 0 ? "pos" : "neg"}>{pct(s.value)}</span></>}
         </span>
         <BetBox snap={s} />
-        {s.tg_follow === "created" && <span className="tg-ok small" title="Agregado a ⭐ Favoritos de la otra app: el programa de alertas lo sigue">📲 En seguimiento Telegram</span>}
-        {s.tg_follow === "exists" && <span className="tg-ok small" title="Ya estaba en ⭐ Favoritos de la otra app">📲 Ya estaba en seguimiento</span>}
+        {tg && cloud.user && (s.market ?? "ou_ht_over_0_5") === "ou_ht_over_0_5" && r.status === "NS" ? (
+          <span className="tg-pick small">📲 Telegram:{" "}
+            <TgChips fav={tg.get(String(s.id)) ?? { id: String(s.id), home: s.home, away: s.away, league: s.league, kickoff: s.kickoff, market: "", dests: [], origen: "", guardadoPor: "", raw: {} }}
+              onChange={(d) => setGroups(s, d)} />
+            {!tg.has(String(s.id)) && <span className="muted"> (sin seguimiento: tocá un grupo)</span>}
+          </span>
+        ) : (<>
+          {s.tg_follow === "created" && <span className="tg-ok small" title="Agregado a ⭐ Favoritos de la otra app: el programa de alertas lo sigue">📲 En seguimiento Telegram</span>}
+          {s.tg_follow === "exists" && <span className="tg-ok small" title="Ya estaba en ⭐ Favoritos de la otra app">📲 Ya estaba en seguimiento</span>}
+        </>)}
         {s.tg_follow === "denied" && <span className="muted small" title="Tu cuenta no puede escribir en Favoritos de la otra app">Sin permiso para el seguimiento Telegram</span>}
         {s.tg_follow === "error" && <span className="tg-no" title="Volvé a marcar la estrella para reintentar">No se pudo enviar a Telegram</span>}
       </div>

@@ -1,3 +1,4 @@
+import TelegramPage from "./pages/TelegramPage";
 import ApiCounter from "./components/ApiCounter";
 import { useCallback, useEffect, useState } from "react";
 import Settings from "./components/Settings";
@@ -14,7 +15,7 @@ import { startSync } from "./data/sync";
 import { Cache } from "./data/storage";
 import { reload as reloadStore } from "./engine/store";
 
-type Tab = "prematch" | "favorites" | "profile";
+type Tab = "prematch" | "favorites" | "telegram" | "profile";
 
 
 export default function App() {
@@ -73,6 +74,7 @@ export default function App() {
           <button className={tab === "favorites" ? "on" : ""} onClick={() => { setFavCount(api.favoriteIds().size); setTab("favorites"); }}>
             ★ Mis partidos{favCount > 0 && <span className="badge">{favCount}</span>}
           </button>
+          <button className={tab === "telegram" ? "on" : ""} onClick={() => setTab("telegram")}>📲 Telegram</button>
           <button className={tab === "profile" ? "on" : ""} onClick={() => setTab("profile")}>Perfil</button>
         </nav>
         {meta?.provider === "api_football" && <ApiCounter />}
@@ -98,6 +100,8 @@ export default function App() {
       )}
       {catalog && profiles.length > 0 && (tab === "prematch" ? null : tab === "favorites" ? (
         <FavoritesPage key={version} catalog={catalog} onCount={setFavCount} />
+      ) : tab === "telegram" ? (
+        <TelegramPage key={version} />
       ) : (
         <ProfilePage catalog={catalog} leagues={leagues} profiles={profiles} reload={reloadProfiles} />
       ))}
