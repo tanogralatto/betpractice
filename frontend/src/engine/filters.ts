@@ -29,6 +29,11 @@ export function rowPasses(row: Row, f?: Filters | null): boolean {
     // "Cualquiera": pasa si el local O el visitante cae en el rango
     if (!inRange(c?.home, x.any) && !inRange(c?.away, x.any)) return false;
   }
+  if (f.criteria) {
+    const c = row.criteria;
+    if (f.criteria.pass && !c?.pass) return false;
+    if (!inRange(c?.avg, f.criteria.avg) || !inRange(c?.min, f.criteria.min)) return false;
+  }
   const misc = f.misc ?? {};
   return inRange(row.home.ppg, misc.ppg_home) && inRange(row.away.ppg, misc.ppg_away) && inRange(row.sample_n, misc.sample_n);
 }

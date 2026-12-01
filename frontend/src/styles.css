@@ -275,3 +275,15 @@ button.chip { font: inherit; color: var(--text); }
 .country-leagues-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; }
 
 .fav-other { color: #f5c542; font-size: 13px; font-weight: 600; }
+
+/* criterios (método Escáner) */
+.crit-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--text); text-align: left; }
+.crit-avg { font-size: 18px; font-weight: 700; }
+.crit-avg.h4 { color: var(--pos); } .crit-avg.h3 { color: #7ee787; } .crit-avg.h2 { color: var(--main); } .crit-avg.h1 { color: var(--neg); } .crit-avg.h0 { color: var(--muted); }
+.crit-dots { letter-spacing: 2px; font-size: 13px; }
+.crit-dots i { font-style: normal; }
+.crit-ok { color: var(--pos); } .crit-no { color: var(--neg); } .crit-ne, .crit-off { color: var(--muted); }
+.crit-editor .crit-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.crit-editor .crit-item input[type=number] { width: 58px; }
+.crit-editor .crit-item input[type=text] { width: 80px; }
+.crit-editor .crit-item select { max-width: 190px; }

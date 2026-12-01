@@ -29,6 +29,9 @@ export interface UserProfile {
   ppg_profile: PpgProfile | null;
   stats_profile: SeasonProfile | null;
   streaks_profile: SeasonProfile | null;
+  /** criterios del método Escáner (null = no se usan) */
+  criteria_profile_id?: number | null;
+  criteria_profile?: CriteriaProfile | null;
   fav_leagues: number[];
   fav_markets: string[];
   fav_stats: string[];
@@ -36,11 +39,28 @@ export interface UserProfile {
   fav_bookmakers: string[];
 }
 
+/** Un criterio del método Escáner: tramo de partidos y mínimos para cumplir. */
+export interface CriterionCfg {
+  key: string; label: string;
+  kind: "home_all" | "home_home" | "away_all" | "away_away" | "h2h";
+  enabled: boolean; n: number; min_hits: number; min_valid: number;
+}
+export interface CriteriaProfile { id: number; name: string; items: CriterionCfg[] }
+/** Resultado de los criterios para un partido (sobre el mercado principal). */
+export interface CriteriaRow {
+  avg: number | null; min: number | null; n: number; pass: boolean;
+  /** true = calculado con todas las competiciones («Analizar como el Escáner») */
+  exact: boolean;
+  items: { key: string; label: string; hits: number; valid: number; n: number; pct: number | null; status: "ok" | "no" | "ne" | "off" }[];
+}
+
 export interface Filters {
   markets?: Record<string, { real?: Range; book?: Range; value?: Range }>;
   stats?: Record<string, { avg?: Range; home?: Range; away?: Range; n?: Range }>;
   streaks?: Record<string, { home?: Range; away?: Range; any?: Range }>;
   misc?: { ppg_home?: Range; ppg_away?: Range; sample_n?: Range };
+  /** criterios del perfil: pass = cumple todos; avg = promedio descriptivo %; min = criterio más bajo % */
+  criteria?: { pass?: boolean; avg?: Range; min?: Range };
 }
 
 export interface MarketCell { real: number | null; prob: number | null; hits: number; n: number; book: number | null; bookmaker: string | null; value: number | null }
@@ -59,6 +79,7 @@ export interface Row {
   markets: Record<string, MarketCell>;
   stats: Record<string, { home: number | null; away: number | null; avg: number | null; n_home: number; n_away: number }>;
   streaks: Record<string, { home: number; away: number; home_max?: number; away_max?: number }>;
+  criteria?: CriteriaRow | null;
 }
 export interface PrematchResponse {
   date: string;

@@ -13,6 +13,8 @@ import { Cache } from "../data/storage";
 import { cloud, fetchTelegramAlerts, followInTelegram, listSharedFavs, listSharedPresets, publishSharedFavs, publishSharedPresets, unfollowInTelegram } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
 import { h2hGames, teamGames } from "../data/repo";
+import { evalCriteria, escanerDefault } from "./criteria";
+import type { CriteriaProfile } from "../api";
 import { warmFromCache } from "../data/repo";
 import { LS } from "../data/storage";
 import { dayMatches, ensureLeagues, ensureOdds, history, leagueReady, loadDay, onChange, refresh, repo, setMode, warmOdds } from "../data/repo";
@@ -30,6 +32,7 @@ function fullProfile(p: ReturnType<typeof loadStore>["profiles"][number]): UserP
     ...p,
     real_odds_profile: f(s.real_odds, p.real_odds_profile_id), ppg_profile: f(s.ppg, p.ppg_profile_id),
     stats_profile: f(s.stats, p.stats_profile_id), streaks_profile: f(s.streaks, p.streaks_profile_id),
+    criteria_profile: f(loadStore().criteria ?? [], p.criteria_profile_id ?? null),
   };
 }
 const FK: Record<SubKind, keyof UserProfile> = {
@@ -39,6 +42,7 @@ const clean = (b: Partial<UserProfile>) => ({
   name: String(b.name ?? "").trim() || "Perfil",
   real_odds_profile_id: b.real_odds_profile_id ?? null, ppg_profile_id: b.ppg_profile_id ?? null,
   stats_profile_id: b.stats_profile_id ?? null, streaks_profile_id: b.streaks_profile_id ?? null,
+  criteria_profile_id: b.criteria_profile_id ?? null,
   fav_leagues: b.fav_leagues ?? [], fav_markets: (b.fav_markets ?? []).slice(0, 10), fav_stats: (b.fav_stats ?? []).slice(0, 3),
   fav_streaks: (b.fav_streaks ?? []).slice(0, 3), fav_bookmakers: b.fav_bookmakers ?? [],
 });
@@ -57,6 +61,29 @@ function bookPrice(prices: Record<string, number> | undefined, bk: string): [num
     return best ? [best[1], best[0]] : [null, null];
   }
   return prices[bk] !== undefined ? [prices[bk], bk] : [null, null];
+}
+
+// --- «Analizar como el Escáner»: últimos partidos de cada equipo en todas las competiciones + H2H ---
+// (los mismos datos del botón «Partidos»: se guardan 6 h y se comparten). Quedan en memoria por partido.
+const exact = new Map<number, { home: FT[]; away: FT[]; h2h: FT[] }>();
+function exactSource(m: MatchData) { return exact.get(m.id) ?? null; }
+const before = (xs: MatchData[], m: MatchData): FT[] =>
+  xs.filter((x): x is FT => finished(x) && x.id !== m.id && x.kickoff < m.kickoff).sort((a, b) => (a.kickoff > b.kickoff ? -1 : 1));
+/** Baja (o toma de lo guardado) los datos exactos de estos partidos. Devuelve cuántos quedaron listos. */
+async function analyzeExact(ids: number[]): Promise<number> {
+  let n = 0;
+  const one = async (id: number) => {
+    const m = repo.matches.get(id);
+    if (!m) return;
+    if (exact.has(id)) { n++; return; }
+    try {
+      const [th, ta, hh] = await Promise.all([teamGames(m.homeId), teamGames(m.awayId), h2hGames(m.homeId, m.awayId)]);
+      exact.set(id, { home: before(th.matches, m), away: before(ta.matches, m), h2h: before(hh.matches, m) });
+      n++;
+    } catch { /* sin datos: queda con los de la liga */ }
+  };
+  for (let i = 0; i < ids.length; i += 5) await Promise.all(ids.slice(i, i + 5).map(one)); // de a 5 partidos
+  return n;
 }
 
 function buildRow(m: MatchData, p: UserProfile, markets: string[], stats: string[], streaks: string[], bookmaker: string, ready: boolean): Row {
@@ -98,6 +125,18 @@ function buildRow(m: MatchData, p: UserProfile, markets: string[], stats: string
       away_max: A.teamStreakMax(h, m, m.awayId, kp.away_as as A.Role, kp.seasons, sd),
     };
   }
+  // Criterios (método Escáner) sobre el mercado principal: con los partidos de la liga (gratis) o,
+  // si ya se pidió «Analizar como el Escáner», con los de todas las competiciones.
+  const cp = p.criteria_profile, mk0 = MARKETS_BY_KEY[markets[0]];
+  if (cp && mk0) {
+    const ex = exactSource(m);
+    const src = ex ?? {
+      home: h.teamMatches(m.leagueId, m.homeId, m.kickoff, "both", null),
+      away: h.teamMatches(m.leagueId, m.awayId, m.kickoff, "both", null),
+      h2h: h.teamMatches(m.leagueId, m.homeId, m.kickoff, "both", null).filter((x) => x.homeId === m.awayId || x.awayId === m.awayId),
+    };
+    row.criteria = evalCriteria(cp, src, m.homeId, m.awayId, mk0, !!ex);
+  }
   return row;
 }
 
@@ -122,6 +161,17 @@ function byMarket(sort: string, main: string | undefined): ((a: Row, b: Row) => 
     const x = a.markets[main]?.[field] ?? null, y = b.markets[main]?.[field] ?? null;
     if (x === null || y === null) return x === y ? SORTS.time(a, b) : x === null ? 1 : -1;
     return (desc ? y - x : x - y) || SORTS.time(a, b);
+  };
+}
+
+/** Orden por criterios: promedio descriptivo o criterio más bajo, de mayor a menor (sin dato al final). */
+function byCriteria(sort: string): ((a: Row, b: Row) => number) | null {
+  const f = sort === "crit_avg" ? "avg" : sort === "crit_min" ? "min" : null;
+  if (!f) return null;
+  return (a, b) => {
+    const x = a.criteria?.[f] ?? null, y = b.criteria?.[f] ?? null;
+    if (x === null || y === null) return x === y ? SORTS.time(a, b) : x === null ? 1 : -1;
+    return y - x || SORTS.time(a, b);
   };
 }
 
@@ -185,7 +235,7 @@ async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
   if (req.hide_without_odds && markets.length) rows = rows.filter((r) => r.markets[markets[0]]?.book != null);
   const hasFilters = !!req.filters && Object.keys(req.filters).length > 0;
   rows = rows.filter((r) => (r.pending && hasFilters ? false : rowPasses(r, req.filters)));
-  rows.sort(byMarket(req.sort, markets[0]) ?? byStreak(req.sort) ?? SORTS[req.sort] ?? SORTS.time);
+  rows.sort(byMarket(req.sort, markets[0]) ?? byStreak(req.sort) ?? byCriteria(req.sort) ?? SORTS[req.sort] ?? SORTS.time);
   return {
     date: req.date, profile: { id: p.id, name: p.name }, markets, stats, streaks, bookmaker, rows,
     shown: rows.length, shown_leagues: new Set(rows.map((r) => r.league.id)).size,
@@ -583,6 +633,29 @@ export const localApi = {
     save(s);
     return ok({ ok: true });
   },
+  // criterios (método Escáner)
+  criteriaProfiles: () => ok(loadStore().criteria ?? []),
+  saveCriteria: (c: CriteriaProfile) => {
+    const s = loadStore();
+    s.criteria = s.criteria ?? [];
+    const name = String(c.name ?? "").trim();
+    if (!name) return Promise.reject(new Error("Falta el nombre"));
+    const o: CriteriaProfile = { ...c, name, id: c.id || newId(s) };
+    const i = s.criteria.findIndex((x) => x.id === o.id);
+    if (i < 0) s.criteria.push(o); else s.criteria[i] = o;
+    save(s);
+    return ok(o);
+  },
+  deleteCriteria: (id: number) => {
+    const s = loadStore();
+    const using = s.profiles.filter((p) => p.criteria_profile_id === id).map((p) => p.name);
+    if (using.length) return Promise.reject(new Error(`Está en uso por: ${using.join(", ")}`));
+    s.criteria = (s.criteria ?? []).filter((x) => x.id !== id);
+    if (!s.criteria.length) s.criteria.push(escanerDefault(newId(s)));
+    save(s);
+    return ok({ ok: true });
+  },
+  analyzeExact,
   subprofiles: <T,>(k: SubKind) => ok(loadStore().subs[k] as unknown as T[]),
   createSub: <T,>(k: SubKind, b: any) => {
     const s = loadStore();
