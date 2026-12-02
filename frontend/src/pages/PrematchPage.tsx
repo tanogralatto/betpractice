@@ -358,7 +358,7 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
               <div className="small">O elegí tus ligas favoritas en <b>Perfil → Favoritos · Ligas</b> y tocá el chip <b>★ Favoritos</b>.</div>
             </div>
           )}
-          <MatchList rows={data?.rows ?? []} markets={markets} stats={stats} streaks={streaks} catalog={catalog}
+          <MatchList rows={data?.rows ?? []} markets={markets} stats={data?.stats ?? stats} streaks={data?.streaks ?? streaks} catalog={catalog}
             isFav={(id) => favs.has(id) || tg.has(String(id))} onFav={(r) => setSendRow(r)}
             onTeams={setTeamsRow} onSample={setSampleRow}
             profileId={profileId} onAnalyzed={() => { setArmed(true); setTick((x) => x + 1); }}

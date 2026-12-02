@@ -247,6 +247,14 @@ function byMarket(sort: string, main: string | undefined): ((a: Row, b: Row) => 
   };
 }
 
+/** Con un perfil que usa criterios se muestran siempre Goles totales y Goles 1T (estadísticas) y
+ *  HT Over / Under 0.5 (rachas), además de los que tenga elegidos (máximo 3 de cada uno). */
+const CRIT_STATS = ["goals_total", "goals_ht_total"], CRIT_STREAKS = ["ht_over_0_5", "ht_under_0_5"];
+function critColumns(p: UserProfile, stats: string[], streaks: string[]): [string[], string[]] {
+  if (!p.criteria_profile) return [stats.slice(0, 3), streaks.slice(0, 3)];
+  return [[...new Set([...CRIT_STATS, ...stats])].slice(0, 3), [...new Set([...CRIT_STREAKS, ...streaks])].slice(0, 3)];
+}
+
 /** Orden por criterios: promedio descriptivo o criterio más bajo, de mayor a menor (sin dato al final). */
 function byCriteria(sort: string): ((a: Row, b: Row) => number) | null {
   const f = sort === "crit_avg" ? "avg" : sort === "crit_min" ? "min" : null;
@@ -281,8 +289,7 @@ async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
   await loadDay(req.date, false, !armed);
   const p = getProfile(req.profile_id);
   const markets = req.markets ?? p.fav_markets;
-  const stats = (req.stats ?? p.fav_stats).slice(0, 3);
-  const streaks = (req.streaks ?? p.fav_streaks).slice(0, 3);
+  const [stats, streaks] = critColumns(p, req.stats ?? p.fav_stats, req.streaks ?? p.fav_streaks);
   const bookmaker = req.bookmaker || p.fav_bookmakers[0] || BEST;
   const all = dayMatches(req.date).filter((m) => m.status !== "CANC");
   const countries = new Map<string, { country: string; code: string | null; flag: string | null; count: number; league_ids: Set<number>; per: Map<number, number> }>();
@@ -717,7 +724,8 @@ async function favorites(): Promise<FavoritesResponse> {
   Object.assign(f, favMap()); // con lo que se anotó de Telegram
 
   const p = getProfile(null);
-  const markets = p.fav_markets, stats = p.fav_stats.slice(0, 3), streaks = p.fav_streaks.slice(0, 3);
+  const markets = p.fav_markets;
+  const [stats, streaks] = critColumns(p, p.fav_stats, p.fav_streaks);
   const bookmaker = p.fav_bookmakers[0] || BEST;
   const upcoming = Object.values(f).filter((x) => !x.result);
   const found = upcoming.map((x) => repo.matches.get(x.id)).filter((m): m is MatchData => !!m);
