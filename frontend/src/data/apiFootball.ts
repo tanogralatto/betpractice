@@ -160,6 +160,39 @@ export const fixturesBySeason = async (league: number, season: number) =>
   parseFixtures(await getAll("/fixtures", { league, season, timezone: TZ }));
 
 /** Últimos partidos de un equipo en todas las competiciones (1 consulta). */
+/** Estadísticas de un partido terminado (corners, tiros, tiros al arco y amarillas de cada equipo). */
+export interface MatchStats { hc: number | null; ac: number | null; hs: number | null; as: number | null; hsot: number | null; asot: number | null; hy: number | null; ay: number | null }
+/** Partidos completos por id, de a 20 por consulta: de cada uno se toman sus estadísticas. */
+export async function fixtureStats(ids: number[]): Promise<Record<number, MatchStats>> {
+  const out: Record<number, MatchStats> = {};
+  for (let i = 0; i < ids.length; i += 20) {
+    const j = await get("/fixtures", { ids: ids.slice(i, i + 20).join("-"), timezone: TZ });
+    for (const it of j.response ?? []) {
+      const val = (team: number, type: string): number | null => {
+        const t = (it.statistics ?? []).find((s: any) => s.team?.id === team);
+        const v = t?.statistics?.find((x: any) => x.type === type)?.value;
+        return v === null || v === undefined ? (t ? 0 : null) : Number(v);
+      };
+      const h = it.teams?.home?.id, a = it.teams?.away?.id;
+      // sin bloque de estadísticas (la liga no las tiene): queda guardado igual, para no volver a pedirlo
+      out[it.fixture.id] = {
+        hc: val(h, "Corner Kicks"), ac: val(a, "Corner Kicks"), hs: val(h, "Total Shots"), as: val(a, "Total Shots"),
+        hsot: val(h, "Shots on Goal"), asot: val(a, "Shots on Goal"), hy: val(h, "Yellow Cards"), ay: val(a, "Yellow Cards"),
+      };
+    }
+  }
+  return out;
+}
+
+/** ¿API-Football tiene estadísticas de partidos en la temporada actual de esta liga? (y su tipo) */
+export const leagueCoverage = async (id: number): Promise<{ type: string | null; stats: boolean | null }> => {
+  const j = await get("/leagues", { id });
+  const l = j.response?.[0];
+  const cur = (l?.seasons ?? []).find((s: any) => s.current) ?? (l?.seasons ?? []).slice(-1)[0];
+  const c = cur?.coverage?.fixtures?.statistics_fixtures;
+  return { type: l?.league?.type ?? null, stats: c === undefined ? null : !!c };
+};
+
 /** Tipo de torneo según API-Football: "League" o "Cup" (null si no se sabe). */
 export const leagueType = async (id: number): Promise<string | null> => {
   const j = await get("/leagues", { id });

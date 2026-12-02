@@ -9,6 +9,7 @@ import MatchList from "../components/MatchList";
 import Flag from "../components/Flag";
 import { WhichMatches } from "../components/EscanerCard";
 import SendDialog from "../components/SendDialog";
+import StatsExtPanel from "../components/StatsExtPanel";
 import { listTelegramFavs, TgFav } from "../data/cloud";
 
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -229,6 +230,7 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
           </Section>
           <Section title={`Estadísticas (${stats.length}/3)`} open={false}>
             <CheckList items={catalog.stats} value={stats} onChange={setStats} max={3} />
+            {data?.mode === "api" && <StatsExtPanel tree={tree} onChange={() => { setArmed(true); setTick((x) => x + 1); }} />}
           </Section>
           <Section title={`Rachas (${streaks.length}/3)`} open={false}>
             <CheckList items={catalog.streaks} value={streaks} onChange={setStreaks} max={3} />

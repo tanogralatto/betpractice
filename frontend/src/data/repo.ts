@@ -9,6 +9,7 @@ import type { MatchData } from "../engine/types";
 import * as AF from "./apiFootball";
 import { Cache } from "./storage";
 import { peekFixtures, peekOdds, tieredFixtures, tieredOdds } from "./tiered";
+import { sharedGet, sharedPut } from "./cloud";
 
 export interface League { id: number; name: string; country: string; flag: string | null }
 type Mode = "api" | "demo";
@@ -36,7 +37,81 @@ export const repo = {
 function add(pack: AF.FixturePack) {
   for (const l of pack.leagues) repo.leagues.set(l.id, { id: l.id, name: l.name, country: l.country, flag: l.flag });
   for (const t of pack.teams) repo.teams.set(t.id, t.name);
-  for (const m of pack.matches) repo.matches.set(m.id, m);
+  for (const m of pack.matches) { applyStats(m); repo.matches.set(m.id, m); }
+}
+
+// --- Corners, tiros y tarjetas (ligas elegidas) -----------------------------------------------
+// Se guardan por liga (det:{liga}) en el dispositivo y en la nube compartida: un partido terminado no
+// cambia, así que no vencen. Se aplican a los partidos cada vez que se cargan.
+const detailMap = new Map<number, AF.MatchStats>();
+function applyStats(m: MatchData) {
+  const d = detailMap.get(m.id);
+  if (d) Object.assign(m, d);
+}
+const detLoaded = new Set<number>(), detRunning = new Map<string, Promise<number>>();
+/** Baja lo que falte para tener las estadísticas de los últimos `window` partidos de cada equipo de la
+ *  liga (en esa liga). Devuelve cuántas consultas gastó. Requiere la liga ya bajada. */
+export function ensureDetails(league: number, window: number): Promise<number> {
+  const run = `${league}:${window}`;
+  if (repo.mode !== "api") return Promise.resolve(0);
+  if (detRunning.has(run)) return detRunning.get(run)!;
+  const p = (async () => {
+    const key = `det:${league}`;
+    let pack: Record<string, AF.MatchStats> = {};
+    let fresh = false; // ¿hay algo nuevo para recalcular?
+    if (!detLoaded.has(league)) {
+      fresh = true;
+      const local = await Cache.get<Record<string, AF.MatchStats>>(key, 3650 * 24 * H);
+      if (local) pack = local;
+      else { const r = await sharedGet(key, 3650 * 24 * H); if (r) try { pack = JSON.parse(r.v); } catch { /* nada */ } }
+      for (const [id, d] of Object.entries(pack)) detailMap.set(Number(id), d);
+      detLoaded.add(league);
+    } else for (const [id, d] of detailMap) pack[id] = d;
+    // los últimos `window` partidos terminados de cada equipo en esta liga
+    const h = history(), want = new Set<number>(), cur = repo.currentSeason.get(league);
+    const teams = new Set<number>();
+    for (const m of repo.matches.values()) if (m.leagueId === league && m.seasonId === cur) { teams.add(m.homeId); teams.add(m.awayId); }
+    for (const t of teams) for (const m of h.teamMatches(league, t, "9999", "both", null, window)) want.add(m.id);
+    const missing = [...want].filter((id) => !detailMap.has(id));
+    let calls = 0;
+    if (missing.length) {
+      fresh = true;
+      const got = await AF.fixtureStats(missing);
+      calls = Math.ceil(missing.length / 20);
+      for (const [id, d] of Object.entries(got)) { detailMap.set(Number(id), d); pack[id] = d; }
+      // para no volver a pedir los que la API no devolvió
+      for (const id of missing) if (!(id in got)) { const d = { hc: null, ac: null, hs: null, as: null, hsot: null, asot: null, hy: null, ay: null }; detailMap.set(id, d); pack[id] = d; }
+      const own: Record<string, AF.MatchStats> = {};
+      for (const m of repo.matches.values()) if (m.leagueId === league && detailMap.has(m.id)) own[m.id] = detailMap.get(m.id)!;
+      for (const id of Object.keys(pack)) if (!own[id]) own[id] = pack[id];
+      const t = Date.now();
+      await Cache.set(key, own, t);
+      void sharedPut(key, JSON.stringify(own), t);
+    }
+    if (fresh) {
+      for (const m of repo.matches.values()) if (m.leagueId === league) applyStats(m);
+      changed(); // solo si cambió algo: si no, la lista se recalcularía sin fin
+    }
+    return calls;
+  })();
+  detRunning.set(run, p);
+  p.finally(() => detRunning.delete(run));
+  return p;
+}
+
+// ¿Tiene API-Football estadísticas para esta liga? (se pregunta una vez y queda guardado)
+const COVER = "cr:cobertura-estadisticas";
+const covers = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(COVER) ?? "{}"); } catch { return {}; } };
+export const statsCoverage = (league: number): boolean | null => (league in covers() ? covers()[league] : null);
+export async function confirmStatsCoverage(league: number): Promise<boolean | null> {
+  if (repo.mode !== "api") return null;
+  if (league in covers()) return covers()[league];
+  try {
+    const c = await AF.leagueCoverage(league);
+    if (c.stats !== null) { const all = covers(); all[league] = c.stats; localStorage.setItem(COVER, JSON.stringify(all)); }
+    if (c.type) { const t = ltypes(); t[league] = c.type; localStorage.setItem(LTYPE, JSON.stringify(t)); }
+    return c.stats;
+  } catch { return null; }
 }
 
 let historyDirty = true;

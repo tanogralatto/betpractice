@@ -12,7 +12,7 @@ import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
 import { cloud, fetchTelegramAlerts, listSharedFavs, listSharedPresets, listSharedProfiles, publishSharedFavs, publishSharedPresets, publishSharedProfiles } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
-import { confirmLeagueType, h2hGames, h2hKey, isCup, loadLeagueSeasons, notifyChange, peekH2H, peekTeamGames, teamGames, teamKey } from "../data/repo";
+import { confirmLeagueType, confirmStatsCoverage, ensureDetails, h2hGames, h2hKey, isCup, loadLeagueSeasons, notifyChange, peekH2H, peekTeamGames, statsCoverage, teamGames, teamKey } from "../data/repo";
 import { hasCopy } from "../data/tiered";
 import { evalCriteria, escanerDefault, teamCard } from "./criteria";
 import type { CriteriaProfile, EscanerCard } from "../api";
@@ -253,7 +253,22 @@ const CRIT_STATS = ["goals_total", "goals_ht_total"], CRIT_STREAKS = ["ht_over_0
 // Con datos reales solo hay goles (la temporada por liga no trae corners, tiros, ataques ni tarjetas):
 // esas estadísticas no se ofrecen ni se muestran. Con los datos de prueba sí están.
 const GOAL_STATS = new Set(["goals_total", "goals_for", "goals_against", "goals_ht_total"]);
-const statAvailable = (k: string) => repo.mode !== "api" || GOAL_STATS.has(k);
+// corners, tiros y amarillas: solo en las ligas elegidas en «Corners, tiros y tarjetas» (ataques peligrosos no los da API-Football)
+const DETAIL_STATS = new Set(["corners", "shots", "shots_on_target", "yellow_cards"]);
+const statAvailable = (k: string) => repo.mode !== "api" || GOAL_STATS.has(k) || DETAIL_STATS.has(k);
+
+/** Configuración de «Corners, tiros y tarjetas»: ligas elegidas y cuántos partidos de cada equipo. */
+export interface StatsExt { leagues: number[]; window: number }
+const SEXT = "cr:estadisticas-extra";
+function getStatsExt(): StatsExt {
+  try { const x = JSON.parse(localStorage.getItem(SEXT) ?? "null"); if (x && Array.isArray(x.leagues)) return { leagues: x.leagues, window: Number(x.window) || 10 }; } catch { /* nada */ }
+  return { leagues: [], window: 10 };
+}
+function setStatsExt(x: StatsExt): void {
+  try { localStorage.setItem(SEXT, JSON.stringify(x)); } catch { /* nada */ }
+  for (const l of x.leagues) void confirmStatsCoverage(l); // 1 consulta por liga nueva, queda guardada
+  notifyChange();
+}
 function critColumns(p: UserProfile, statsIn: string[], streaks: string[]): [string[], string[]] {
   const stats = statsIn.filter(statAvailable);
   if (!p.criteria_profile) return [stats.slice(0, 3), streaks.slice(0, 3)];
@@ -327,6 +342,9 @@ async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
   const auto = armed && ((leagues.size > 0 && missing.length <= AUTO_LOAD_MAX) || confirmedAll.has(req.date) || LS.get(ALWAYS_ALL, false));
   if (!armed) await warmOdds(req.date, oddsLeagues);
   if (auto) {
+    // corners, tiros y tarjetas de las ligas elegidas que se están mirando (ya bajadas)
+    const sx = getStatsExt();
+    for (const l of needed) if (sx.leagues.includes(l) && leagueReady(l, extra) && statsCoverage(l) !== false) void ensureDetails(l, sx.window).catch(() => 0);
     ensureLeagues(missing, extra);
     ensureOdds(req.date, oddsLeagues);
   }
@@ -870,6 +888,9 @@ export const localApi = {
     return ok({ ok: true });
   },
   analyzeExact,
+  getStatsExt,
+  setStatsExt,
+  statsCoverage,
   estimateExact,
   escanerCard,
   subprofiles: <T,>(k: SubKind) => ok(loadStore().subs[k] as unknown as T[]),
