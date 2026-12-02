@@ -71,7 +71,7 @@ Lo que cualquiera baja de API-Football (partidos del día, temporadas por liga, 
 equipos y H2H) queda en Firebase, en `cuotasreales_cache/{clave}` (formato compacto, un documento por
 día, liga-temporada o liga-día). Los demás lo leen de ahí y no gastan consultas. Orden de búsqueda:
 este dispositivo (IndexedDB) → nube compartida → API-Football. Vencimientos: día de hoy 10 min,
-cuotas 30 min, temporada en curso 3 h, temporadas pasadas 60 días.
+cuotas 30 min, temporada en curso 3 h, temporadas pasadas 60 días, partidos de cada equipo y H2H 24 h.
 
 Requiere estas reglas en el proyecto de Firebase `appuestasclaude` (pegarlas debajo de la función
 `tanoOwner()`); el texto exacto también aparece en ⚙ Ajustes para el dueño:
