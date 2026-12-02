@@ -111,8 +111,9 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                           {/* analizado: los dos números, el del Escáner primero */}
                           <span><b className={`crit-avg ${r.criteria.weak ? "h0" : critBand(r.criteria.avg)}`}>{r.criteria.avg === null ? "—" : `${Math.round(r.criteria.avg)}%`}</b> <small className="crit-src exact">Escáner</small></span>
                           {r.criteria_league && (
-                            <span className="crit-league" title="Gratis: solo partidos de esta competición">
-                              {r.criteria_league.avg === null ? "—" : `${Math.round(r.criteria_league.avg)}%`} <small>solo liga{r.criteria_league.weak ? " · pocos datos" : ""}</small>
+                            <span title="Gratis: solo partidos de esta competición">
+                              <b className={`crit-avg ${r.criteria_league.weak ? "h0" : critBand(r.criteria_league.avg)}`}>{r.criteria_league.avg === null ? "—" : `${Math.round(r.criteria_league.avg)}%`}</b>
+                              {" "}<small className="crit-src">solo liga{r.criteria_league.weak ? " · pocos datos" : ""}</small>
                             </span>
                           )}
                         </>) : r.criteria.weak
