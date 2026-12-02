@@ -1,4 +1,3 @@
-import TelegramPage from "./pages/TelegramPage";
 import ApiCounter from "./components/ApiCounter";
 import { useCallback, useEffect, useState } from "react";
 import Settings from "./components/Settings";
@@ -101,7 +100,7 @@ export default function App() {
       {catalog && profiles.length > 0 && (tab === "prematch" ? null : tab === "favorites" ? (
         <FavoritesPage key={version} catalog={catalog} onCount={setFavCount} />
       ) : tab === "telegram" ? (
-        <TelegramPage key={version} />
+        <FavoritesPage key={`vip-${version}`} catalog={catalog} onCount={() => undefined} list="vip" />
       ) : (
         <ProfilePage catalog={catalog} leagues={leagues} profiles={profiles} reload={reloadProfiles} />
       ))}

@@ -77,6 +77,8 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   const [tgTick, setTgTick] = useState(0);
   useEffect(() => { if (visible) listTelegramFavs().then((l) => setTg(new Map((l ?? []).map((x) => [x.id, x])))); }, [visible, tgTick]);
   const [sendRow, setSendRow] = useState<Row | null>(null);
+  const [vips, setVips] = useState<Set<number>>(() => api.vipIds());
+  useEffect(() => { if (visible) setVips(api.vipIds()); }, [visible]);
   const [teamsRow, setTeamsRow] = useState<Row | null>(null);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
@@ -371,7 +373,7 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
             </div>
           )}
           <MatchList rows={data?.rows ?? []} markets={markets} stats={data?.stats ?? stats} streaks={data?.streaks ?? streaks} catalog={catalog}
-            isFav={(id) => favs.has(id) || tg.has(String(id))} onFav={(r) => setSendRow(r)}
+            isFav={(id) => favs.has(id) || vips.has(id) || tg.has(String(id))} onFav={(r) => setSendRow(r)}
             onTeams={setTeamsRow} onSample={setSampleRow}
             profileId={profileId} onAnalyzed={() => { setArmed(true); setTick((x) => x + 1); }}
             empty={data ? "No hay partidos que cumplan los filtros para esta fecha." : ""} />
@@ -380,8 +382,9 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
 
       {sendRow && (
         <SendDialog row={sendRow} marketKey={markets[0]} marketName={mName[markets[0]] ?? markets[0]} profileName={profile.name}
-          inFav={favs.has(sendRow.id)} tg={tg.get(String(sendRow.id)) ?? null}
+          inFav={favs.has(sendRow.id)} inVip={vips.has(sendRow.id)} tg={tg.get(String(sendRow.id)) ?? null}
           onToggleFav={() => { setFavs(api.toggleFavorite(sendRow, markets[0], profile.id)); onFavCount(api.favoriteIds().size); }}
+          onToggleVip={(on) => setVips(api.setVip(sendRow, on, markets[0], profile.id))}
           onDone={() => setTgTick((x) => x + 1)} onClose={() => setSendRow(null)} />
       )}
       {showFilters && (

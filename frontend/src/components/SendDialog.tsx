@@ -12,9 +12,11 @@ export const telegramOk = (marketKey: string | null | undefined, status: string)
   (marketKey ?? "ou_ht_over_0_5") === "ou_ht_over_0_5" && status === "NS" && !!cloud.user;
 
 /** Ventana «Enviar a» de la ⭐: ⭐ Favoritos (Mis partidos + grupo ⭐ Favoritos de Telegram) y/o 💎 VIP. */
-export default function SendDialog({ row, marketKey, marketName, profileName, inFav, tg, onToggleFav, onClose, onDone }: {
+export default function SendDialog({ row, marketKey, marketName, profileName, inFav, inVip = false, tg, onToggleFav, onToggleVip, onClose, onDone }: {
   row: Row; marketKey: string; marketName: string; profileName: string; inFav: boolean; tg: TgFav | null;
   onToggleFav: (on: boolean) => void; onClose: () => void; onDone: () => void;
+  /** está en 💎 Favoritos VIP (la lista con tarjeta) y cómo ponerlo / sacarlo */
+  inVip?: boolean; onToggleVip?: (on: boolean) => void;
 }) {
   const canTg = telegramOk(marketKey, row.status);
   const last = (() => { try { return JSON.parse(localStorage.getItem(LAST) ?? "null"); } catch { return null; } })() as { fav: boolean; vip: TgDest[] } | null;
@@ -43,6 +45,9 @@ export default function SendDialog({ row, marketKey, marketName, profileName, in
         }
       }
       if (fav !== inFav) onToggleFav(fav);
+      // 💎 Favoritos VIP (con su tarjeta): está si tiene algún grupo VIP
+      const wantVip = vip.length > 0;
+      if (onToggleVip && wantVip !== inVip) onToggleVip(wantVip);
       try { localStorage.setItem(LAST, JSON.stringify({ fav, vip })); } catch { /* nada */ }
       onDone();
       onClose();
