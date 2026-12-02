@@ -101,18 +101,24 @@ export default function EscanerCardModal({ row, market, marketName, profileId, o
       </div>
       {err && <div className="error">{err}</div>}
       {!card && !err && <p className="muted">Analizando como el Escáner… (hasta 3 consultas; en copas, hasta 3 más una sola vez por copa)</p>}
-      {card && (
-        <>
-          {c ? <p className="muted small">Promedio descriptivo · {c.n} de {c.items.filter((x) => x.status !== "off").length} indicadores{c.pass ? " · cumple todos" : ""}</p>
-            : <p className="muted small">Este perfil no usa criterios: elegilos en Perfil → Criterios (método Escáner).</p>}
-          <div className="tc-cols">
-            <TeamCol t={card.home} market={marketName} />
-            <TeamCol t={card.away} market={marketName} />
-          </div>
-          <div className="muted small tc-note">● con gol en el 1T · ○ sin gol · el más nuevo a la izquierda · todo con {card.scope}</div>
-          {c && <Tiles c={c} />}
-        </>
-      )}
+      {card && <CardBody card={card} marketName={marketName} />}
     </Modal>
+  );
+}
+
+/** Contenido de la tarjeta (equipos + criterios). También lo usan los Favoritos (guardado al marcar ⭐). */
+export function CardBody({ card, marketName }: { card: EscanerCard; marketName: string }) {
+  const c = card.criteria;
+  return (
+    <>
+      {c ? <p className="muted small">Promedio descriptivo · {c.n} de {c.items.filter((x) => x.status !== "off").length} indicadores{c.pass ? " · cumple todos" : ""}</p>
+        : <p className="muted small">Este perfil no usa criterios: elegilos en Perfil → Criterios (método Escáner).</p>}
+      <div className="tc-cols">
+        <TeamCol t={card.home} market={marketName} />
+        <TeamCol t={card.away} market={marketName} />
+      </div>
+      <div className="muted small tc-note">● con gol en el 1T · ○ sin gol · el más nuevo a la izquierda · todo con {card.scope}</div>
+      {c && <Tiles c={c} />}
+    </>
   );
 }

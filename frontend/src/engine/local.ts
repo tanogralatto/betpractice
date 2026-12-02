@@ -70,6 +70,25 @@ const exact = new Map<number, { home: FT[]; away: FT[]; h2h: FT[] }>();
 function exactSource(m: MatchData) { return exact.get(m.id) ?? null; }
 const before = (xs: MatchData[], m: MatchData): FT[] =>
   xs.filter((x): x is FT => finished(x) && x.id !== m.id && x.kickoff < m.kickoff).sort((a, b) => (a.kickoff > b.kickoff ? -1 : 1));
+/** Tarjeta del Escáner con lo que ya está calculado (sin gastar consultas), para guardarla en Favoritos:
+ *  los criterios como se ven en la lista (exactos si ya se analizó) y el bloque de equipos con la
+ *  competición del partido (liga: actual + anterior; copa: esa copa, las temporadas bajadas). */
+function snapshotCard(r: Row, profileId: number | null, market?: string): EscanerCard | null {
+  const m = repo.matches.get(r.id), p = getProfile(profileId);
+  if (!m || !p.criteria_profile || !r.criteria) return null;
+  const mk = MARKETS_BY_KEY[market ?? "ou_ht_over_0_5"] ?? MARKETS_BY_KEY.ou_ht_over_0_5;
+  const cup = isCup(m.leagueId), back = cup ? 4 : 1;
+  const h = history(), win = h.seasonWindow(m.leagueId, m.seasonId, back);
+  const ms = (t: number) => h.teamMatches(m.leagueId, t, m.kickoff, "both", win);
+  const lg = repo.leagues.get(m.leagueId)?.name ?? "";
+  return {
+    criteria: r.criteria,
+    home: teamCard(r.home.name, "local", m.homeId, ms(m.homeId), mk),
+    away: teamCard(r.away.name, "visita", m.awayId, ms(m.awayId), mk),
+    scope: cup ? `solo ${lg}` : `solo ${lg} · temporada actual + anterior`,
+  };
+}
+
 /** Tarjeta como la del Escáner para un partido: analiza como el Escáner (todas las competiciones) y arma
  *  el bloque de cada equipo con su liga (actual + anterior) o, si es copa, con esa copa (últimas 5 temporadas). */
 async function escanerCard(id: number, profileId: number | null, market: string): Promise<EscanerCard> {
@@ -403,6 +422,8 @@ export interface FavSnap {
   /** id del perfil (propio) con el que se marcó: si se le cambia el nombre, la etiqueta se actualiza */
   profile_id?: number;
   crit?: { avg: number | null; pass: boolean; exact: boolean; weak?: boolean } | null;
+  /** tarjeta del Escáner tal como se vio al marcar ⭐ (solo si el perfil usa criterios) */
+  card?: EscanerCard | null;
 }
 const OLD_PROFILE = "GOL 1er TIEMPO"; // los favoritos de antes de las etiquetas
 const OLD_PROFILE_ID = 10; // id del perfil «GOL 1er TIEMPO» que viene de fábrica
@@ -540,6 +561,7 @@ function toggleFavorite(r: Row, market?: string, profileId?: number): Set<number
       stake: null, odds_taken: c?.book ?? null, result: null, updated_at: Date.now(),
       profile: getProfile(profileId ?? null).name, profile_id: getProfile(profileId ?? null).id,
       crit: r.criteria ? { avg: r.criteria.avg, pass: r.criteria.pass, exact: r.criteria.exact, weak: r.criteria.weak } : null,
+      card: snapshotCard(r, profileId ?? null, market),
     };
   }
   saveFavs(f);
@@ -636,7 +658,7 @@ async function importShared(force = false): Promise<boolean> {
       id, date: x.date, kickoff: x.kickoff, league: x.league, country: x.country, home: x.home, away: x.away,
       saved_at: x.saved_at, market: x.market, real: x.real, book: x.book, bookmaker: x.bookmaker, value: x.value,
       stake: null, odds_taken: x.book, result: x.result ?? null, added_by: x.name, updated_at: x.t,
-      profile: x.profile ?? OLD_PROFILE, crit: x.crit ?? null,
+      profile: x.profile ?? OLD_PROFILE, crit: x.crit ?? null, card: (x.card as EscanerCard | null) ?? null,
     };
     changed = true;
   }
