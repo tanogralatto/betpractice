@@ -16,6 +16,10 @@ export function BookTag({ bk, name }: { bk: string | null; name: string }) {
   return <span className={`bk-tag bk-${bk}`} title={name}>{BOOK_TAG[bk] ?? bk}</span>;
 }
 
+/** Nombre corto de una estadística para columnas compactas (el completo queda en el título). */
+const shortStat = (n: string) => n.replace("Goles totales", "Goles tot.").replace("Goles 1er tiempo", "Goles 1T")
+  .replace("Tarjetas amarillas", "Amarillas").replace("Tiros al arco", "T. al arco").replace("Tiros totales", "Tiros")
+  .replace(" (equipo)", " (eq.)").replace(" (partido)", " (part.)");
 const DOT: Record<string, string> = { ok: "●", no: "○", ne: "◌", off: "·" };
 
 /** Lista de partidos (tarjeta + bloques de mercados, estadísticas y rachas). */
@@ -36,13 +40,17 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
   const kName: Record<string, string> = Object.fromEntries(catalog.streaks.map((m) => [m.key, m.name]));
   const bkName = (k: string | null) => catalog.bookmakers.find((b) => b.key === k)?.name ?? "";
   // columnas: tarjeta del partido, un bloque por mercado/estadística/racha y acciones
-  const gridCols = `minmax(260px, 330px) ${markets.map(() => "minmax(150px, 180px)").join(" ")} ${[...stats, ...streaks].map(() => "minmax(110px, 140px)").join(" ")}${hasCrit ? " minmax(120px, 150px)" : ""} 1fr`;
+  // estadísticas compactas (hasta 5): las «por equipo» (hace / recibe) un poco más anchas
+  const statW = (k: string) => (splitStat.has(k) ? "minmax(96px, 138px)" : "minmax(60px, 108px)");
+  // con muchas columnas, mínimos más chicos para que entre sin deslizar hacia el costado
+  const many = stats.length + streaks.length + (hasCrit ? 1 : 0) > 5;
+  const gridCols = `minmax(${many ? 186 : 260}px, 330px) ${markets.map(() => `minmax(${many ? 108 : 150}px, 180px)`).join(" ")} ${stats.map(statW).join(" ")} ${streaks.map(() => `minmax(${many ? 80 : 110}px, 140px)`).join(" ")}${hasCrit ? " minmax(110px, 150px)" : ""} 1fr`;
   return (
-          <div className="matches" style={{ ["--cols" as any]: gridCols }}>
+          <div className={`matches ${many ? "many" : ""}`} style={{ ["--cols" as any]: gridCols }}>
             <div className="m-head">
               <span>Partido</span>
               {markets.map((k, i) => <span key={k} className={i === 0 ? "main" : ""}>{mName[k] ?? k}</span>)}
-              {stats.map((k) => <span key={k}>{sName[k]}</span>)}
+              {stats.map((k) => <span key={k} title={sName[k]}>{shortStat(sName[k])}</span>)}
               {streaks.map((k) => <span key={k}>{kName[k]}</span>)}
               {hasCrit && <span>Criterios</span>}
               <span></span>
@@ -89,14 +97,14 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                   const st = r.stats[k];
                   return (
                     <div key={k} className="m-block">
-                      <span className="m-title">{sName[k]}</span>
+                      <span className="m-title" title={sName[k]}>{shortStat(sName[k])}</span>
                       {splitStat.has(k) ? (
                         // por equipo: lo que hace y lo que le hacen
                         <div className="m-mini m-split"><span></span><i>hace</i><i>recibe</i>
                           <span>L</span><b>{fmt(st?.home)}</b><b>{fmt(st?.home_against)}</b>
                           <span>V</span><b>{fmt(st?.away)}</b><b>{fmt(st?.away_against)}</b></div>
                       ) : (
-                        <div className="m-mini"><span>L</span><b>{fmt(st?.home)}</b><span>V</span><b>{fmt(st?.away)}</b><span>AVG</span><b>{fmt(st?.avg)}</b></div>
+                        <div className="m-mini m-compact"><span>L</span><b>{fmt(st?.home)}</b><span>V</span><b>{fmt(st?.away)}</b><span title="Promedio de los dos">Ø</span><b>{fmt(st?.avg)}</b></div>
                       )}
                     </div>
                   );

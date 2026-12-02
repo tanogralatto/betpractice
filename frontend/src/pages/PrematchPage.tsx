@@ -228,8 +228,8 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
           <Section title={`Mercados (${markets.length})`}>
             <MarketPicker catalog={catalog} value={markets} onChange={setMarkets} favorites={profile.fav_markets} />
           </Section>
-          <Section title={`Estadísticas (${stats.length}/3)`} open={false}>
-            <CheckList items={catalog.stats} value={stats} onChange={setStats} max={3} />
+          <Section title={`Estadísticas (${stats.length}/5)`} open={false}>
+            <CheckList items={catalog.stats} value={stats} onChange={setStats} max={5} />
             {data?.mode === "api" && <StatsExtPanel tree={tree} onChange={() => { setArmed(true); setTick((x) => x + 1); }} />}
           </Section>
           <Section title={`Rachas (${streaks.length}/3)`} open={false}>

@@ -274,8 +274,8 @@ export default function ProfilePage({ catalog, leagues, profiles, reload }: {
             <Section title="Favoritos · Mercados (máx. 10)">
               <MarketPicker catalog={catalog} value={draft.fav_markets} onChange={(v) => upd({ fav_markets: v })} max={10} />
             </Section>
-            <Section title="Favoritos · Estadísticas (máx. 3)" open={false}>
-              <CheckList items={catalog.stats} value={draft.fav_stats} onChange={(v) => upd({ fav_stats: v })} max={3} />
+            <Section title="Favoritos · Estadísticas (máx. 5)" open={false}>
+              <CheckList items={catalog.stats} value={draft.fav_stats} onChange={(v) => upd({ fav_stats: v })} max={5} />
             </Section>
             <Section title="Favoritos · Rachas (máx. 3)" open={false}>
               <CheckList items={catalog.streaks} value={draft.fav_streaks} onChange={(v) => upd({ fav_streaks: v })} max={3} />
