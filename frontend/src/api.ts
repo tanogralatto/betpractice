@@ -1,7 +1,7 @@
 export type Range = [number | null, number | null];
 
 export interface Market { key: string; name: string; group: string; category: string; popular: boolean }
-export interface Named { key: string; name: string }
+export interface Named { key: string; name: string; /** estadística por equipo (hace / recibe) */ split?: boolean }
 export interface Catalog {
   markets: Market[];
   market_categories: Record<string, string>;
@@ -73,7 +73,7 @@ export interface EscanerCard { criteria: CriteriaRow | null; home: TeamCard; awa
 
 export interface Filters {
   markets?: Record<string, { real?: Range; book?: Range; value?: Range }>;
-  stats?: Record<string, { avg?: Range; home?: Range; away?: Range; n?: Range }>;
+  stats?: Record<string, { avg?: Range; home?: Range; away?: Range; n?: Range; home_against?: Range; away_against?: Range }>;
   streaks?: Record<string, { home?: Range; away?: Range; any?: Range }>;
   misc?: { ppg_home?: Range; ppg_away?: Range; sample_n?: Range };
   /** criterios del perfil: pass = cumple todos; avg = promedio descriptivo %; min = criterio más bajo % */
@@ -94,7 +94,7 @@ export interface Row {
   sample_home_n: number;
   sample_away_n: number;
   markets: Record<string, MarketCell>;
-  stats: Record<string, { home: number | null; away: number | null; avg: number | null; n_home: number; n_away: number }>;
+  stats: Record<string, { home: number | null; away: number | null; avg: number | null; n_home: number; n_away: number; home_against?: number | null; away_against?: number | null }>;
   streaks: Record<string, { home: number; away: number; home_max?: number; away_max?: number }>;
   criteria?: CriteriaRow | null;
   /** con criterios del Escáner: el cálculo «solo liga», para mostrar los dos */

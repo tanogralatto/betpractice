@@ -193,6 +193,12 @@ function buildRow(m: MatchData, p: UserProfile, markets: string[], stats: string
     const [hv, nh] = A.teamStat(h, m, m.homeId, sp.home_as as A.Role, sp.seasons, st);
     const [av, na] = A.teamStat(h, m, m.awayId, sp.away_as as A.Role, sp.seasons, st);
     row.stats[k] = { home: r2(hv), away: r2(av), avg: r2(A.avgOf(hv, av)), n_home: nh, n_away: na };
+    if (st.against) {
+      // por equipo: además de lo que hace (home/away), lo que le hacen
+      const ag = { ...st, value: st.against };
+      row.stats[k].home_against = r2(A.teamStat(h, m, m.homeId, sp.home_as as A.Role, sp.seasons, ag)[0]);
+      row.stats[k].away_against = r2(A.teamStat(h, m, m.awayId, sp.away_as as A.Role, sp.seasons, ag)[0]);
+    }
   }
   for (const k of streaks) {
     const sd = STREAKS_BY_KEY[k];
@@ -254,7 +260,7 @@ const CRIT_STATS = ["goals_total", "goals_ht_total"], CRIT_STREAKS = ["ht_over_0
 // esas estadísticas no se ofrecen ni se muestran. Con los datos de prueba sí están.
 const GOAL_STATS = new Set(["goals_total", "goals_for", "goals_against", "goals_ht_total"]);
 // corners, tiros y amarillas: solo en las ligas elegidas en «Corners, tiros y tarjetas» (ataques peligrosos no los da API-Football)
-const DETAIL_STATS = new Set(["corners", "shots", "shots_on_target", "yellow_cards"]);
+const DETAIL_STATS = new Set(["corners", "shots", "shots_on_target", "yellow_cards", "corners_team", "shots_team", "sot_team", "yellow_team"]);
 const statAvailable = (k: string) => repo.mode !== "api" || GOAL_STATS.has(k) || DETAIL_STATS.has(k);
 
 /** Configuración de «Corners, tiros y tarjetas»: ligas elegidas y cuántos partidos de cada equipo. */
@@ -792,7 +798,7 @@ export const localApi = {
     : { provider: "seed", generated_at: repo.demoMeta?.generated_at ?? new Date().toISOString(), today: repo.demoMeta?.today ?? "" },
   catalog: (): Promise<Catalog> => ok({
     markets: MARKETS.map(strip), market_categories: CATEGORIES,
-    stats: STATS.filter((s) => statAvailable(s.key)).map(({ key, name }) => ({ key, name })), streaks: STREAKS.map(({ key, name }) => ({ key, name })),
+    stats: STATS.filter((s) => statAvailable(s.key)).map(({ key, name, against }) => ({ key, name, split: !!against })), streaks: STREAKS.map(({ key, name }) => ({ key, name })),
     bookmakers: [{ key: BEST, name: "Mejor cuota" }, ...BOOKMAKERS],
     samples: [
       { key: "last_8", name: "Últimos 8" }, { key: "current", name: "Temporada actual" },

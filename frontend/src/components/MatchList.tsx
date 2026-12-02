@@ -32,6 +32,7 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
   const hasCrit = rows.some((r) => r.criteria);
   const mName: Record<string, string> = Object.fromEntries(catalog.markets.map((m) => [m.key, m.name]));
   const sName: Record<string, string> = Object.fromEntries(catalog.stats.map((m) => [m.key, m.name]));
+  const splitStat = new Set(catalog.stats.filter((m) => m.split).map((m) => m.key));
   const kName: Record<string, string> = Object.fromEntries(catalog.streaks.map((m) => [m.key, m.name]));
   const bkName = (k: string | null) => catalog.bookmakers.find((b) => b.key === k)?.name ?? "";
   // columnas: tarjeta del partido, un bloque por mercado/estadística/racha y acciones
@@ -89,7 +90,14 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                   return (
                     <div key={k} className="m-block">
                       <span className="m-title">{sName[k]}</span>
-                      <div className="m-mini"><span>L</span><b>{fmt(st?.home)}</b><span>V</span><b>{fmt(st?.away)}</b><span>AVG</span><b>{fmt(st?.avg)}</b></div>
+                      {splitStat.has(k) ? (
+                        // por equipo: lo que hace y lo que le hacen
+                        <div className="m-mini m-split"><span></span><i>hace</i><i>recibe</i>
+                          <span>L</span><b>{fmt(st?.home)}</b><b>{fmt(st?.home_against)}</b>
+                          <span>V</span><b>{fmt(st?.away)}</b><b>{fmt(st?.away_against)}</b></div>
+                      ) : (
+                        <div className="m-mini"><span>L</span><b>{fmt(st?.home)}</b><span>V</span><b>{fmt(st?.away)}</b><span>AVG</span><b>{fmt(st?.avg)}</b></div>
+                      )}
                     </div>
                   );
                 })}

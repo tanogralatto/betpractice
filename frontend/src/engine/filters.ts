@@ -22,6 +22,7 @@ export function rowPasses(row: Row, f?: Filters | null): boolean {
     // Muestra (n) = mínimo entre la muestra del local y la del visitante
     const n = c ? Math.min(c.n_home ?? 0, c.n_away ?? 0) : null;
     if (!inRange(c?.avg, x.avg) || !inRange(c?.home, x.home) || !inRange(c?.away, x.away) || !inRange(n, x.n)) return false;
+    if (!inRange(c?.home_against, x.home_against) || !inRange(c?.away_against, x.away_against)) return false;
   }
   for (const [k, x] of Object.entries(f.streaks ?? {})) {
     const c = row.streaks[k];
