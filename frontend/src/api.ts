@@ -97,6 +97,8 @@ export interface Row {
   stats: Record<string, { home: number | null; away: number | null; avg: number | null; n_home: number; n_away: number }>;
   streaks: Record<string, { home: number; away: number; home_max?: number; away_max?: number }>;
   criteria?: CriteriaRow | null;
+  /** con criterios del Escáner: el cálculo «solo liga», para mostrar los dos */
+  criteria_league?: CriteriaRow | null;
 }
 export interface PrematchResponse {
   date: string;
