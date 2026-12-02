@@ -253,9 +253,9 @@ function extra(k: string, ttl: number, fetcher: () => Promise<AF.FixturePack>): 
   p.catch(() => extraPromises.delete(k));
   return p;
 }
-export const teamGames = (team: number) => extra(`team:${team}`, 6 * H, () => AF.teamLast(team));
+export const teamGames = (team: number) => extra(`team:${team}`, 24 * H, () => AF.teamLast(team));
 /** Claves y vigencia de lo que baja «Analizar como el Escáner» (para calcular cuánto falta bajar). */
-export const teamKey = (team: number) => ({ key: `team:${team}`, ttl: 6 * H });
+export const teamKey = (team: number) => ({ key: `team:${team}`, ttl: 24 * H });
 /** Partidos de un equipo / H2H ya guardados (dispositivo o nube compartida), sin gastar consultas. */
 export async function peekTeamGames(team: number): Promise<MatchData[] | null> {
   const k = teamKey(team), f = await peekFixtures(k.key, k.ttl);
@@ -267,10 +267,10 @@ export async function peekH2H(a: number, b: number): Promise<MatchData[] | null>
 }
 /** Avisa que hay datos nuevos para recalcular (la página vuelve a pedir la lista). */
 export const notifyChange = () => emit();
-export const h2hKey = (a: number, b: number) => { const [x, y] = [a, b].sort((m, n) => m - n); return { key: `h2h:${x}-${y}`, ttl: 12 * H }; };
+export const h2hKey = (a: number, b: number) => { const [x, y] = [a, b].sort((m, n) => m - n); return { key: `h2h:${x}-${y}`, ttl: 24 * H }; };
 export const h2hGames = (a: number, b: number) => {
   const [x, y] = [a, b].sort((m, n) => m - n);
-  return extra(`h2h:${x}-${y}`, 12 * H, () => AF.headToHead(x, y));
+  return extra(`h2h:${x}-${y}`, 24 * H, () => AF.headToHead(x, y));
 };
 
 /** Vuelve a pedir el día y sus cuotas (botón Actualizar). */
