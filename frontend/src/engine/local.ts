@@ -250,7 +250,12 @@ function byMarket(sort: string, main: string | undefined): ((a: Row, b: Row) => 
 /** Con un perfil que usa criterios se muestran siempre Goles totales y Goles 1T (estadísticas) y
  *  HT Over / Under 0.5 (rachas), además de los que tenga elegidos (máximo 3 de cada uno). */
 const CRIT_STATS = ["goals_total", "goals_ht_total"], CRIT_STREAKS = ["ht_over_0_5", "ht_under_0_5"];
-function critColumns(p: UserProfile, stats: string[], streaks: string[]): [string[], string[]] {
+// Con datos reales solo hay goles (la temporada por liga no trae corners, tiros, ataques ni tarjetas):
+// esas estadísticas no se ofrecen ni se muestran. Con los datos de prueba sí están.
+const GOAL_STATS = new Set(["goals_total", "goals_for", "goals_against", "goals_ht_total"]);
+const statAvailable = (k: string) => repo.mode !== "api" || GOAL_STATS.has(k);
+function critColumns(p: UserProfile, statsIn: string[], streaks: string[]): [string[], string[]] {
+  const stats = statsIn.filter(statAvailable);
   if (!p.criteria_profile) return [stats.slice(0, 3), streaks.slice(0, 3)];
   return [[...new Set([...CRIT_STATS, ...stats])].slice(0, 3), [...new Set([...CRIT_STREAKS, ...streaks])].slice(0, 3)];
 }
@@ -769,7 +774,7 @@ export const localApi = {
     : { provider: "seed", generated_at: repo.demoMeta?.generated_at ?? new Date().toISOString(), today: repo.demoMeta?.today ?? "" },
   catalog: (): Promise<Catalog> => ok({
     markets: MARKETS.map(strip), market_categories: CATEGORIES,
-    stats: STATS.map(({ key, name }) => ({ key, name })), streaks: STREAKS.map(({ key, name }) => ({ key, name })),
+    stats: STATS.filter((s) => statAvailable(s.key)).map(({ key, name }) => ({ key, name })), streaks: STREAKS.map(({ key, name }) => ({ key, name })),
     bookmakers: [{ key: BEST, name: "Mejor cuota" }, ...BOOKMAKERS],
     samples: [
       { key: "last_8", name: "Últimos 8" }, { key: "current", name: "Temporada actual" },
