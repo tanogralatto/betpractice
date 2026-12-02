@@ -111,7 +111,8 @@ export function CardBody({ card, marketName }: { card: EscanerCard; marketName: 
   const c = card.criteria;
   return (
     <>
-      {c ? <p className="muted small">Promedio descriptivo · {c.n} de {c.items.filter((x) => x.status !== "off").length} indicadores{c.pass ? " · cumple todos" : ""}</p>
+      {c ? <p className="muted small">Promedio descriptivo · {c.n} de {c.items.filter((x) => x.status !== "off").length} indicadores{c.pass ? " · cumple todos" : ""}
+        {" · "}<b className={`crit-src ${c.exact ? "exact" : ""}`}>{c.exact ? "criterios como el Escáner (todas las competiciones)" : "criterios solo con partidos de esta liga"}</b></p>
         : <p className="muted small">Este perfil no usa criterios: elegilos en Perfil → Criterios (método Escáner).</p>}
       <div className="tc-cols">
         <TeamCol t={card.home} market={marketName} />

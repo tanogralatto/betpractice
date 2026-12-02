@@ -265,7 +265,12 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
       <div className="fav-extra">
         {s.added_by && <span className="fav-other">⭐ Lo agregó {s.added_by}</span>}
         {s.profile && <span className="tag">{s.profile}</span>}
-        {s.crit && s.crit.avg != null && <span className="muted small" title={s.crit.exact ? "Criterios como el Escáner" : "Criterios con partidos de la liga"}>Criterios <b>{Math.round(s.crit.avg)}%</b>{s.crit.weak ? " (pocos datos)" : ""}{s.crit.pass ? " ✔" : ""}</span>}
+        {s.crit && s.crit.avg != null && (
+          <span className="muted small" title="Foto de los criterios del momento en que se guardó (no se recalcula)">
+            Al guardar: criterios <b>{Math.round(s.crit.avg)}%</b>{s.crit.weak ? " (pocos datos)" : ""}{s.crit.pass ? " ✔" : ""}
+            {" · "}{s.crit.exact ? "Escáner" : "solo liga"}{s.added_by ? ` · ${s.added_by}` : ""}, {fmtSaved(s.saved_at)}
+          </span>
+        )}
         <span className="muted">
           Guardado {fmtSaved(s.saved_at)}{s.market ? ` · ${mName(s.market)}` : ""}: Real <b>{s.real?.toFixed(2) ?? "—"}</b> · Casa <b>{s.book?.toFixed(2) ?? "—"}</b>
           {s.value != null && <> · <span className={s.value > 0 ? "pos" : "neg"}>{pct(s.value)}</span></>}
