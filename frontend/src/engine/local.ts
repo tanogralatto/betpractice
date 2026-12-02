@@ -10,7 +10,7 @@ import { load as loadStore, newId, save } from "./store";
 import { FT, MatchData, finished, ga, gf } from "./types";
 import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
-import { cloud, fetchTelegramAlerts, listSharedFavs, listSharedPresets, listSharedProfiles, publishSharedFavs, publishSharedPresets, publishSharedProfiles } from "../data/cloud";
+import { cloud, fetchTelegramAlerts, listSharedFavs, listTelegramFavs, VIP_OFFSET, listSharedPresets, listSharedProfiles, publishSharedFavs, publishSharedPresets, publishSharedProfiles } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
 import { confirmLeagueType, confirmStatsCoverage, ensureDetails, h2hGames, h2hKey, isCup, loadLeagueSeasons, notifyChange, peekH2H, peekTeamGames, statsCoverage, teamGames, teamKey } from "../data/repo";
 import { hasCopy } from "../data/tiered";
@@ -501,7 +501,11 @@ function retagProfiles(f: Record<string, FavSnap>): boolean {
   return changed;
 }
 const FAVS = "cr:favoritos", DELETED = "cr:favoritos-borrados";
-const favMap = () => LS.get<Record<string, FavSnap>>(FAVS, {});
+// 💎 Favoritos VIP: lista aparte, con la misma forma (y su propio historial y ROI)
+export type FavList = "fav" | "vip";
+const VIPS = "cr:favoritos-vip", VIP_DELETED = "cr:favoritos-vip-borrados";
+const keyOf = (l: FavList) => (l === "vip" ? VIPS : FAVS), delOf = (l: FavList) => (l === "vip" ? VIP_DELETED : DELETED);
+const favMap = (l: FavList = "fav") => LS.get<Record<string, FavSnap>>(keyOf(l), {});
 // Mis favoritos también se publican en «👥 Compartidos» (sin monto ni cuota tomada).
 // La primera vez que se puede, se publican todos los que ya había (así aparecen los anteriores).
 let pubTimer: ReturnType<typeof setTimeout> | undefined, pubDone = false;
@@ -589,11 +593,12 @@ async function sharedPresetList(): Promise<OtherPreset[]> {
 function schedulePublish(ms = 3000) {
   clearTimeout(pubTimer);
   pubTimer = setTimeout(() => {
-    void publishSharedFavs(Object.values(favMap())).then((ran) => { if (ran) pubDone = true; });
+    void publishSharedFavs([...Object.values(favMap()), ...Object.values(favMap("vip")).map((x) => ({ ...x, list: "vip" as const }))])
+      .then((ran) => { if (ran) pubDone = true; });
   }, ms);
 }
-const saveFavs = (f: Record<string, FavSnap>) => {
-  LS.set(FAVS, f);
+const saveFavs = (f: Record<string, FavSnap>, l: FavList = "fav") => {
+  LS.set(keyOf(l), f);
   schedulePublish();
   try { window.dispatchEvent(new Event("cr:favs")); } catch { /* nada */ }
 };
@@ -601,11 +606,33 @@ function favoriteIds(): Set<number> {
   return new Set(Object.values(favMap()).filter((x) => !x.result).map((x) => x.id));
 }
 const allFavoriteIds = () => new Set(Object.keys(favMap()).map(Number));
-function markDeleted(id: number) {
-  const d = LS.get<Record<string, number>>(DELETED, {});
+function markDeleted(id: number, l: FavList = "fav") {
+  const d = LS.get<Record<string, number>>(delOf(l), {});
   d[id] = Date.now();
-  LS.set(DELETED, d);
+  LS.set(delOf(l), d);
 }
+/** Foto de un partido para Favoritos / Favoritos VIP (cuotas, perfil, criterios y tarjeta de ese momento). */
+function snapOf(r: Row, market?: string, profileId?: number): FavSnap {
+  const c = market ? r.markets[market] : undefined;
+  return {
+    id: r.id, date: r.kickoff.slice(0, 10), kickoff: r.kickoff, league: r.league.name, country: r.league.country,
+    home: r.home.name, away: r.away.name, saved_at: new Date().toISOString(), market: market ?? null,
+    real: c?.real ?? null, real_n: c?.n, book: c?.book ?? null, bookmaker: c?.bookmaker ?? null, value: c?.value ?? null,
+    stake: null, odds_taken: c?.book ?? null, result: null, updated_at: Date.now(),
+    profile: getProfile(profileId ?? null).name, profile_id: getProfile(profileId ?? null).id,
+    crit: r.criteria ? { avg: r.criteria.avg, pass: r.criteria.pass, exact: r.criteria.exact, weak: r.criteria.weak } : null,
+    card: snapshotCard(r, profileId ?? null, market),
+  };
+}
+/** Pone o saca un partido de 💎 Favoritos VIP. */
+function setVip(r: Row, on: boolean, market?: string, profileId?: number): Set<number> {
+  const f = favMap("vip");
+  if (on && !f[r.id]) f[r.id] = snapOf(r, market, profileId);
+  if (!on && f[r.id]) { delete f[r.id]; markDeleted(r.id, "vip"); }
+  saveFavs(f, "vip");
+  return new Set(Object.keys(f).map(Number));
+}
+const vipIds = () => new Set(Object.keys(favMap("vip")).map(Number));
 /** Agrega o quita un partido de Mis partidos. Al agregarlo guarda las cuotas de ese momento. */
 function toggleFavorite(r: Row, market?: string, profileId?: number): Set<number> {
   const f = favMap();
@@ -628,18 +655,18 @@ function toggleFavorite(r: Row, market?: string, profileId?: number): Set<number
   saveFavs(f);
   return allFavoriteIds();
 }
-function deleteFavorite(id: number): void {
-  const f = favMap();
+function deleteFavorite(id: number, l: FavList = "fav"): void {
+  const f = favMap(l);
   delete f[id];
-  markDeleted(id);
-  saveFavs(f);
+  markDeleted(id, l);
+  saveFavs(f, l);
 }
 /** Anota cuánto se apostó y a qué cuota (stake null = no aposté). */
-function setBet(id: number, stake: number | null, oddsTaken: number | null): void {
-  const f = favMap();
+function setBet(id: number, stake: number | null, oddsTaken: number | null, l: FavList = "fav"): void {
+  const f = favMap(l);
   if (!f[id]) return;
   f[id] = { ...f[id], stake, odds_taken: oddsTaken, updated_at: Date.now() };
-  saveFavs(f);
+  saveFavs(f, l);
 }
 
 /** Mercado que valida el programa de alertas de Telegram. */
@@ -691,11 +718,20 @@ async function importShared(force = false): Promise<boolean> {
   sharedRead = Date.now();
   const list = await listSharedFavs();
   if (!list) return false;
-  const uid = cloud.user.uid, f = favMap(), del = LS.get<Record<string, number>>(DELETED, {});
-  // por partido, lo más reciente de las demás personas
+  let any = false;
+  for (const l of ["fav", "vip"] as FavList[]) if (importList(l, list, cloud.user.uid)) any = true;
+  return any;
+}
+function importList(l: FavList, list: SharedFav[], uid: string): boolean {
+  const f = favMap(l), del = LS.get<Record<string, number>>(delOf(l), {});
+  // por partido, lo más reciente de las demás personas (en VIP también lo mío de otro dispositivo)
   const last = new Map<number, SharedFav>();
-  for (const x of list) {
-    if (x.by === uid) continue;
+  for (const x0 of list) {
+    // los avisos «quitado» de VIP vienen con el id corrido
+    const isVip = x0.list === "vip" || x0.id >= VIP_OFFSET;
+    if (isVip !== (l === "vip")) continue;
+    const x = x0.id >= VIP_OFFSET ? { ...x0, id: x0.id - VIP_OFFSET } : x0;
+    if (x.by === uid && l !== "vip") continue;
     const cur = last.get(x.id);
     if (!cur || x.t > cur.t) last.set(x.id, x);
   }
@@ -718,26 +754,55 @@ async function importShared(force = false): Promise<boolean> {
     f[id] = {
       id, date: x.date, kickoff: x.kickoff, league: x.league, country: x.country, home: x.home, away: x.away,
       saved_at: x.saved_at, market: x.market, real: x.real, book: x.book, bookmaker: x.bookmaker, value: x.value,
-      stake: null, odds_taken: x.book, result: x.result ?? null, added_by: x.name, updated_at: x.t,
+      stake: null, odds_taken: x.book, result: x.result ?? null, added_by: x.by === uid ? undefined : x.name, updated_at: x.t,
       profile: x.profile ?? OLD_PROFILE, crit: x.crit ?? null, card: (x.card as EscanerCard | null) ?? null,
     };
     changed = true;
   }
-  if (changed) { LS.set(DELETED, del); saveFavs(f); }
+  if (changed) { LS.set(delOf(l), del); saveFavs(f, l); }
   return changed;
 }
 
-async function favorites(): Promise<FavoritesResponse> {
+/** Los que se mandaron desde betpractice a un grupo VIP antes de que existiera la lista 💎 Favoritos VIP
+ *  (o desde otra cuenta sin esta versión) se suman a la lista, para que tengan su tarjeta. Una vez por sesión. */
+let vipAdopted = false;
+async function adoptTelegramVip(): Promise<boolean> {
+  if (vipAdopted || repo.mode !== "api" || !cloud.user) return false;
+  vipAdopted = true;
+  const tg = await listTelegramFavs();
+  if (!tg) return false;
+  const f = favMap("vip"), del = LS.get<Record<string, number>>(VIP_DELETED, {});
+  let n = 0;
+  for (const x of tg) {
+    const id = Number(x.id);
+    if (x.origen !== "betpractice" || !x.dests.some((d) => d !== "common") || f[id] || del[id] || !Number.isFinite(id)) continue;
+    const fx = x.raw?.fixture ?? {};
+    const kickoff = new Date(x.kickoff).toLocaleString("sv-SE", { timeZone: AF.TZ, hour12: false }).slice(0, 16).replace(" ", "T");
+    f[id] = {
+      id, date: kickoff.slice(0, 10), kickoff, league: String(fx.ln ?? x.league).split(" · desde betpractice")[0], country: fx.lc ?? "",
+      home: x.home, away: x.away, saved_at: new Date(Number(x.raw?.savedAt) || Date.now()).toISOString(), market: "ou_ht_over_0_5",
+      real: null, book: null, bookmaker: null, value: null, stake: null, odds_taken: null, result: null, updated_at: Date.now(),
+      profile: x.perfil ?? OLD_PROFILE,
+    };
+    n++;
+  }
+  if (n) saveFavs(f, "vip");
+  return n > 0;
+}
+
+async function favorites(l: FavList = "fav"): Promise<FavoritesResponse> {
   await importShared().catch(() => false);
-  const f = favMap();
+  if (l === "vip") await adoptTelegramVip().catch(() => false);
+  const f = favMap(l);
+  const save = (x: Record<string, FavSnap>) => saveFavs(x, l);
   // los de antes de las etiquetas de perfil pasan a «GOL 1er TIEMPO» (una sola vez)
-  if (!LS.get("cr:favs-perfil-migrado", false)) {
+  if (l === "fav" && !LS.get("cr:favs-perfil-migrado", false)) {
     let n = 0;
     for (const x of Object.values(f)) if (!x.profile) { x.profile = OLD_PROFILE; x.updated_at = Date.now(); n++; }
-    if (n) saveFavs(f);
+    if (n) save(f);
     LS.set("cr:favs-perfil-migrado", true);
   }
-  if (retagProfiles(f)) saveFavs(f);
+  if (retagProfiles(f)) save(f);
   const pending = Object.values(f).filter((x) => !x.result);
   await Promise.all([...new Set(pending.map((x) => x.date))].map((d) => loadDay(d).catch(() => undefined)));
   // los que terminaron pasan al historial con su resultado
@@ -750,9 +815,8 @@ async function favorites(): Promise<FavoritesResponse> {
     f[x.id] = { ...x, result: { ft: [m.hg, m.ag], ht: [m.hthg, m.htag], hit: ok ? mk.check(m) : null }, updated_at: Date.now() };
     changed = true;
   }
-  if (changed) saveFavs(f);
-  await checkTelegram(f);
-  Object.assign(f, favMap()); // con lo que se anotó de Telegram
+  if (changed) save(f);
+  if (l === "fav") { await checkTelegram(f); Object.assign(f, favMap()); } // con lo que se anotó de Telegram
 
   const p = getProfile(null);
   const markets = p.fav_markets;
@@ -932,6 +996,8 @@ export const localApi = {
   favoriteIds,
   allFavoriteIds,
   toggleFavorite,
+  setVip,
+  vipIds,
   deleteFavorite,
   setBet,
   favorites,

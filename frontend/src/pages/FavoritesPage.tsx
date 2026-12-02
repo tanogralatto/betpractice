@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, Catalog, Row } from "../api";
-import type { FavSnap, FavoritesResponse } from "../engine/local";
+import type { FavList, FavSnap, FavoritesResponse } from "../engine/local";
 import { access, cloud, listTelegramFavs, sendToTelegram, sharedFavs, TG_DEST_NAME, TgDest, TgFav } from "../data/cloud";
 import { telegramOk } from "../components/SendDialog";
 import { CardBody, critBand } from "../components/EscanerCard";
@@ -53,7 +53,7 @@ function TgCell({ f }: { f: FavSnap }) {
 }
 
 /** Monto y cuota de la apuesta (se guarda al salir del campo). */
-function BetBox({ snap, compact }: { snap: FavSnap; compact?: boolean }) {
+function BetBox({ snap, compact, list = "fav" }: { snap: FavSnap; compact?: boolean; list?: FavList }) {
   const [stake, setStake] = useState(snap.stake != null ? String(snap.stake) : "");
   const [odds, setOdds] = useState(snap.odds_taken != null ? String(snap.odds_taken) : "");
   useEffect(() => {
@@ -64,7 +64,7 @@ function BetBox({ snap, compact }: { snap: FavSnap; compact?: boolean }) {
     const s = stake.trim() === "" ? null : Math.max(0, Number(stake.replace(",", ".")));
     const o = odds.trim() === "" ? null : Number(odds.replace(",", "."));
     if ((s ?? null) !== (snap.stake ?? null) || (o ?? null) !== (snap.odds_taken ?? null))
-      api.setBet(snap.id, Number.isFinite(s as number) ? s : null, Number.isFinite(o as number) && (o as number) > 1 ? o : null);
+      api.setBet(snap.id, Number.isFinite(s as number) ? s : null, Number.isFinite(o as number) && (o as number) > 1 ? o : null, list);
   };
   return (
     <span className={`bet-box ${compact ? "compact" : ""}`}>
@@ -78,7 +78,7 @@ function BetBox({ snap, compact }: { snap: FavSnap; compact?: boolean }) {
 
 type Period = "7" | "30" | "all";
 
-function History({ items, catalog }: { items: FavSnap[]; catalog: Catalog }) {
+function History({ items, catalog, favList = "fav" }: { items: FavSnap[]; catalog: Catalog; favList?: FavList }) {
   const [period, setPeriod] = useState<Period>("30");
   const hasTg = api.telegramAvailable() || items.some((x) => x.tg);
   const [mode, setMode] = useState<Mode>("all");
@@ -179,9 +179,9 @@ function History({ items, catalog }: { items: FavSnap[]; catalog: Catalog }) {
                       <td className="c">{x.result!.ft[0]}-{x.result!.ft[1]} <span className="muted">({x.result!.ht[0]}-{x.result!.ht[1]})</span></td>
                       <td className={`c ${hit ? "pos" : hit === false ? "neg" : "muted"}`}>{hit ? "✔" : hit === false ? "✘" : "?"}</td>
                       {hasTg && <td className="c"><TgCell f={x} /></td>}
-                      <td><BetBox snap={x} compact /></td>
+                      <td><BetBox snap={x} compact list={favList} /></td>
                       <td className={`c ${g == null ? "muted" : g > 0 ? "pos" : g < 0 ? "neg" : ""}`}>{g == null ? "—" : money(g)}</td>
-                      <td><button className="ghost" title="Borrar del historial" onClick={() => { if (confirm("¿Borrar este partido del historial?")) api.deleteFavorite(x.id); }}>🗑</button></td>
+                      <td><button className="ghost" title="Borrar del historial" onClick={() => { if (confirm("¿Borrar este partido del historial?")) api.deleteFavorite(x.id, favList); }}>🗑</button></td>
                     </tr>
                   );
                 })}
@@ -199,7 +199,11 @@ function History({ items, catalog }: { items: FavSnap[]; catalog: Catalog }) {
   );
 }
 
-export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; onCount: (n: number) => void }) {
+/** ⭐ Favoritos (list="fav") o 💎 Favoritos VIP (list="vip"): misma pantalla, listas separadas. */
+export default function FavoritesPage({ catalog, onCount, list = "fav" }: { catalog: Catalog; onCount: (n: number) => void; list?: FavList }) {
+  const vip = list === "vip";
+  // grupos de Telegram de esta lista: ⭐ Favoritos = "common"; VIP = los demás
+  const mineDest = (d: TgDest) => (vip ? d !== "common" : d === "common");
   const [tab, setTab] = useState<"next" | "hist">("next");
   // perfil con el que se marcó cada favorito ("" = todos)
   const [prof, setProf] = useState<string>(() => { try { return localStorage.getItem("cr:mis-partidos-perfil") ?? ""; } catch { return ""; } });
@@ -218,7 +222,7 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
     return () => { off(); clearTimeout(t); window.removeEventListener("cr:favs", onStore); };
   }, []);
   useEffect(() => {
-    api.favorites().then((d) => { setData(d); setErr(""); onCount(d.rows.length + d.missing.length); }).catch((e) => setErr(e.message));
+    api.favorites(list).then((d) => { setData(d); setErr(""); onCount(d.rows.length + d.missing.length); }).catch((e) => setErr(e.message));
   }, [tick, onCount]);
 
   const mName = (k: string | null) => catalog.markets.find((m) => m.key === k)?.name ?? k ?? "";
@@ -231,23 +235,23 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
    *  (si estaba en VIP, sigue en VIP). */
   const toggle = async (r: Row) => {
     const s = data?.saved[r.id];
-    api.toggleFavorite(r, data?.markets[0]);
+    if (vip) api.setVip(r, false); else api.toggleFavorite(r, data?.markets[0]);
     const t = tg?.get(String(r.id));
-    if (s && t?.dests.includes("common")) {
+    if (s && t?.dests.some(mineDest)) {
       await sendToTelegram({ id: s.id, kickoff: s.kickoff, home: s.home, away: s.away, league: s.league, country: s.country ?? "", profile: s.profile },
-        t.dests.filter((d: TgDest) => d !== "common"));
+        t.dests.filter((d: TgDest) => !mineDest(d)));
       setTgTick((x) => x + 1);
     }
     refresh();
   };
   /** 🗑 de la tarjeta: borra el partido de Favoritos (y del grupo ⭐ Favoritos de Telegram si estaba). */
   const remove = async (s: FavSnap) => {
-    if (!confirm(`¿Eliminar ${s.home} vs ${s.away} de Favoritos?`)) return;
-    api.deleteFavorite(s.id);
+    if (!confirm(`¿Eliminar ${s.home} vs ${s.away} de ${vip ? "Favoritos VIP" : "Favoritos"}?`)) return;
+    api.deleteFavorite(s.id, list);
     const t = tg?.get(String(s.id));
-    if (t?.dests.includes("common")) {
+    if (t?.dests.some(mineDest)) {
       await sendToTelegram({ id: s.id, kickoff: s.kickoff, home: s.home, away: s.away, league: s.league, country: s.country ?? "", profile: s.profile },
-        t.dests.filter((d: TgDest) => d !== "common"));
+        t.dests.filter((d: TgDest) => !mineDest(d)));
       setTgTick((x) => x + 1);
     }
     refresh();
@@ -275,7 +279,7 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
           Guardado {fmtSaved(s.saved_at)}{s.market ? ` · ${mName(s.market)}` : ""}: Real <b>{s.real?.toFixed(2) ?? "—"}</b> · Casa <b>{s.book?.toFixed(2) ?? "—"}</b>
           {s.value != null && <> · <span className={s.value > 0 ? "pos" : "neg"}>{pct(s.value)}</span></>}
         </span>
-        <BetBox snap={s} />
+        <BetBox snap={s} list={list} />
         {s.card && (
           // tarjeta del Escáner tal como se vio al marcar ⭐ (perfil con criterios): línea resumida que se despliega
           <details className="fav-card">
@@ -304,7 +308,7 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
   return (
     <div className="favorites">
       <div className="row-between">
-        <h2>⭐ Favoritos</h2>
+        <h2>{vip ? "💎 Favoritos VIP" : "⭐ Favoritos"}</h2>
         <Tabs value={tab} onChange={setTab} items={[["next", `Próximos (${rows.length + (data?.missing.filter((m) => inProf(m)).length ?? 0)})`], ["hist", `Historial (${history.length})`]]} />
       </div>
       {profiles.length > 1 && (
@@ -340,7 +344,7 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
           )}
         </>
       )}
-      {tab === "hist" && data && <History items={history} catalog={catalog} />}
+      {tab === "hist" && data && <History items={history} catalog={catalog} favList={list} />}
       {teamsRow && <TeamMatchesModal row={teamsRow} markets={data?.markets ?? []} profileId={null} catalog={catalog} onClose={() => setTeamsRow(null)} />}
       {sampleRow && <SampleModal row={sampleRow} markets={data?.markets ?? []} profileId={null} catalog={catalog} onClose={() => setSampleRow(null)} />}
     </div>

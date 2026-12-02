@@ -414,11 +414,15 @@ export interface SharedFav {
   result: { ft: [number, number]; ht: [number | null, number | null]; hit: boolean | null } | null; t: number;
   /** true = lo quitó esta persona (para que se quite también a las demás) */
   deleted?: boolean;
+  /** "vip" = de 💎 Favoritos VIP (si falta, ⭐ Favoritos) */
+  list?: "vip";
   /** perfil con el que se marcó y criterios de ese momento */
   profile?: string;
   card?: unknown;
   crit?: { avg: number | null; pass: boolean; exact: boolean; weak?: boolean } | null;
 }
+/** Los de 💎 Favoritos VIP van con el id corrido (no chocan con el mismo partido en ⭐ Favoritos). */
+export const VIP_OFFSET = 1_000_000_000;
 type FavIn = Omit<SharedFav, "by" | "name" | "t" | "country" | "result"> & { country?: string; result?: SharedFav["result"] | null; updated_at?: number };
 const PUB = "cr:compartidos-publicado"; // id -> versión publicada (para no reescribir lo que no cambió)
 const favsReady = () => !!cloud.user && !sharedFavs.disabled && (access.state === "owner" || access.state === "ok" || !gatedMode);
@@ -435,14 +439,15 @@ export async function publishSharedFavs(favs: FavIn[]): Promise<boolean> {
     const { db, F } = await load();
     const now = new Set<string>();
     for (const f of favs) {
-      const k = String(f.id), ver = f.updated_at ?? Date.parse(f.saved_at) ?? 0;
+      const vip = (f as any).list === "vip";
+      const k = String(vip ? VIP_OFFSET + f.id : f.id), ver = f.updated_at ?? Date.parse(f.saved_at) ?? 0;
       now.add(k);
       if (pub[k] === ver) continue;
       const doc: SharedFav = {
         by: uid, name: myName(), id: f.id, date: f.date, kickoff: f.kickoff, league: f.league, country: f.country ?? "",
         home: f.home, away: f.away, market: f.market, real: f.real, book: f.book, bookmaker: f.bookmaker, value: f.value,
         saved_at: f.saved_at, result: f.result ? { ft: f.result.ft, ht: f.result.ht, hit: f.result.hit } : null, t: Date.now(),
-        profile: f.profile, crit: f.crit ?? null, card: (f as any).card ?? null,
+        profile: f.profile, crit: f.crit ?? null, card: (f as any).card ?? null, ...(vip ? { list: "vip" as const } : {}),
       };
       // sin campos undefined (Firestore no los acepta)
       await withTimeout(F.setDoc(F.doc(db, SHARED_FAVS, `${uid}_${k}`), JSON.parse(JSON.stringify(doc))), 10000, "compartidos");
