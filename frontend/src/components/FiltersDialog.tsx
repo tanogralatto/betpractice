@@ -40,9 +40,13 @@ export default function FiltersDialog({ catalog, markets, stats, streaks, value,
           <fieldset key={k}>
             <legend>{name(catalog.stats, k)}</legend>
             <RangeInput label="Ambos (AVG)" value={get("stats", k, "avg")} onChange={(r) => set("stats", k, "avg", r)} />
-            <RangeInput label="Local" value={get("stats", k, "home")} onChange={(r) => set("stats", k, "home", r)} />
-            <RangeInput label="Visitante" value={get("stats", k, "away")} onChange={(r) => set("stats", k, "away", r)} />
+            <RangeInput label={catalog.stats.find((x) => x.key === k)?.split ? "Local hace" : "Local"} value={get("stats", k, "home")} onChange={(r) => set("stats", k, "home", r)} />
+            <RangeInput label={catalog.stats.find((x) => x.key === k)?.split ? "Visitante hace" : "Visitante"} value={get("stats", k, "away")} onChange={(r) => set("stats", k, "away", r)} />
             <RangeInput label="Muestra (n)" step={1} value={get("stats", k, "n")} onChange={(r) => set("stats", k, "n", r)} />
+            {catalog.stats.find((x) => x.key === k)?.split && (<>
+              <RangeInput label="Local recibe" value={get("stats", k, "home_against")} onChange={(r) => set("stats", k, "home_against", r)} />
+              <RangeInput label="Visitante recibe" value={get("stats", k, "away_against")} onChange={(r) => set("stats", k, "away_against", r)} />
+            </>)}
           </fieldset>
         )) : <p className="muted">Elegí estadísticas en el panel izquierdo.</p>)}
         {tab === "streaks" && (streaks.length ? streaks.map((k) => (

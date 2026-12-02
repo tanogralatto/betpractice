@@ -8,7 +8,11 @@ export interface MarketDef {
   /** dato extra que necesita: minutos de gol o corners (si falta, ese partido no entra en la muestra) */
   needs?: "goals" | "corners";
 }
-export interface StatDef { key: string; name: string; value: (m: FT, team: number) => number | null }
+export interface StatDef {
+  key: string; name: string; value: (m: FT, team: number) => number | null;
+  /** «por equipo»: value = lo que hace el equipo y against = lo que le hacen */
+  against?: (m: FT, team: number) => number | null;
+}
 export interface StreakDef { key: string; name: string; check: (m: FT, team: number) => boolean }
 
 export const CATEGORIES: Record<string, string> = { marcador: "Marcador", goles: "Goles", equipo: "Equipo", corners: "Corners" };
@@ -111,6 +115,14 @@ export const STATS: StatDef[] = [
   { key: "shots_on_target", name: "Tiros al arco (partido)", value: (m) => sum(m.hsot, m.asot) },
   { key: "dangerous_attacks", name: "Ataques peligrosos (equipo)", value: (m, t) => (t === m.homeId ? m.hda : m.ada) },
   { key: "yellow_cards", name: "Tarjetas amarillas (partido)", value: (m) => sum(m.hy, m.ay) },
+  // por equipo: lo que hace y lo que le hacen (corners, tiros, tiros al arco y amarillas)
+  ...([["corners_team", "Corners (equipo)", "hc", "ac"], ["shots_team", "Tiros (equipo)", "hs", "as"],
+    ["sot_team", "Tiros al arco (equipo)", "hsot", "asot"], ["yellow_team", "Amarillas (equipo)", "hy", "ay"]] as const)
+    .map(([key, name, h, a]): StatDef => ({
+      key, name,
+      value: (m, t) => (t === m.homeId ? m[h] : m[a]),
+      against: (m, t) => (t === m.homeId ? m[a] : m[h]),
+    })),
 ];
 export const STATS_BY_KEY: Record<string, StatDef> = Object.fromEntries(STATS.map((s) => [s.key, s]));
 
