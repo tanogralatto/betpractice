@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, Catalog, Filters, LeagueNode, Preset, PrematchResponse, Row, UserProfile } from "../api";
 import type { OtherPreset } from "../engine/local";
 import { CheckList, LeagueTree, Section } from "../components/common";
@@ -33,7 +33,15 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   const [bookmaker, setBookmaker] = useState(profile.fav_bookmakers[0] ?? "best");
   const [hide, setHide] = useState(false);
   const [sort, setSort] = useState("time");
-  const [filters, setFilters] = useState<Filters>({});
+  // cada perfil recuerda sus filtros (en este navegador): al cambiar de perfil se cargan los suyos
+  const FKEY = "cr:filtros-por-perfil";
+  const savedFilters = (): Record<string, Filters> => { try { return JSON.parse(localStorage.getItem(FKEY) ?? "{}"); } catch { return {}; } };
+  const [filters, setFiltersState] = useState<Filters>(() => savedFilters()[String(active.id)] ?? {});
+  const profileRef = useRef<number>(active.id);
+  const setFilters = (f: Filters) => {
+    setFiltersState(f);
+    try { const all = savedFilters(); all[String(profileRef.current)] = f; localStorage.setItem(FKEY, JSON.stringify(all)); } catch { /* nada */ }
+  };
   const [data, setData] = useState<PrematchResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
@@ -85,6 +93,8 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
     setStats(profile.fav_stats);
     setStreaks(profile.fav_streaks);
     setBookmaker(profile.fav_bookmakers[0] ?? "best");
+    profileRef.current = profileId;
+    setFiltersState(savedFilters()[String(profileId)] ?? {});
   }, [profileId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { api.presets().then(setPresets); }, []);
