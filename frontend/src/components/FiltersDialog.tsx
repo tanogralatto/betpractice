@@ -36,19 +36,37 @@ export default function FiltersDialog({ catalog, markets, stats, streaks, value,
             <RangeInput label="Valor %" step={0.5} value={get("markets", k, "value")} onChange={(r) => set("markets", k, "value", r)} />
           </fieldset>
         )) : <p className="muted">Elegí mercados en el panel izquierdo.</p>)}
-        {tab === "stats" && (stats.length ? stats.map((k) => (
-          <fieldset key={k}>
-            <legend>{name(catalog.stats, k)}</legend>
-            <RangeInput label="Ambos (AVG)" value={get("stats", k, "avg")} onChange={(r) => set("stats", k, "avg", r)} />
-            <RangeInput label={catalog.stats.find((x) => x.key === k)?.split ? "Local hace" : "Local"} value={get("stats", k, "home")} onChange={(r) => set("stats", k, "home", r)} />
-            <RangeInput label={catalog.stats.find((x) => x.key === k)?.split ? "Visitante hace" : "Visitante"} value={get("stats", k, "away")} onChange={(r) => set("stats", k, "away", r)} />
-            <RangeInput label="Muestra (n)" step={1} value={get("stats", k, "n")} onChange={(r) => set("stats", k, "n", r)} />
-            {catalog.stats.find((x) => x.key === k)?.split && (<>
-              <RangeInput label="Local recibe" value={get("stats", k, "home_against")} onChange={(r) => set("stats", k, "home_against", r)} />
-              <RangeInput label="Visitante recibe" value={get("stats", k, "away_against")} onChange={(r) => set("stats", k, "away_against", r)} />
-            </>)}
-          </fieldset>
-        )) : <p className="muted">Elegí estadísticas en el panel izquierdo.</p>)}
+        {tab === "stats" && (() => {
+          const field = (k: string) => {
+            const split = catalog.stats.find((x) => x.key === k)?.split;
+            return (
+              <fieldset key={k}>
+                <legend>{name(catalog.stats, k)}</legend>
+                <RangeInput label="Ambos (AVG)" value={get("stats", k, "avg")} onChange={(r) => set("stats", k, "avg", r)} />
+                <RangeInput label={split ? "Local hace" : "Local"} value={get("stats", k, "home")} onChange={(r) => set("stats", k, "home", r)} />
+                <RangeInput label={split ? "Visitante hace" : "Visitante"} value={get("stats", k, "away")} onChange={(r) => set("stats", k, "away", r)} />
+                <RangeInput label="Muestra (n)" step={1} value={get("stats", k, "n")} onChange={(r) => set("stats", k, "n", r)} />
+                {split && (<>
+                  <RangeInput label="Local recibe" value={get("stats", k, "home_against")} onChange={(r) => set("stats", k, "home_against", r)} />
+                  <RangeInput label="Visitante recibe" value={get("stats", k, "away_against")} onChange={(r) => set("stats", k, "away_against", r)} />
+                </>)}
+              </fieldset>
+            );
+          };
+          // las que no tienen columna también se pueden filtrar (se calculan solo si se usan)
+          const others = catalog.stats.map((x) => x.key).filter((k) => !stats.includes(k));
+          const used = (k: string) => !!(f.stats as any)?.[k] && Object.values((f.stats as any)[k]).some((r: any) => r && (r[0] != null || r[1] != null));
+          return (<>
+            {stats.length ? stats.map(field) : <p className="muted">No tenés estadísticas como columna (se eligen en el panel izquierdo).</p>}
+            {others.length > 0 && (
+              <details className="other-stats" open={others.some(used)}>
+                <summary>Filtrar por otras estadísticas (sin columna) · {others.length}</summary>
+                <p className="muted small">Filtran igual aunque no se vean en la lista.</p>
+                {others.map(field)}
+              </details>
+            )}
+          </>);
+        })()}
         {tab === "streaks" && (streaks.length ? streaks.map((k) => (
           <fieldset key={k}>
             <legend>{name(catalog.streaks, k)}</legend>

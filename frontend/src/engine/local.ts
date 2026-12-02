@@ -44,7 +44,7 @@ const clean = (b: Partial<UserProfile>) => ({
   real_odds_profile_id: b.real_odds_profile_id ?? null, ppg_profile_id: b.ppg_profile_id ?? null,
   stats_profile_id: b.stats_profile_id ?? null, streaks_profile_id: b.streaks_profile_id ?? null,
   criteria_profile_id: b.criteria_profile_id ?? null,
-  fav_leagues: b.fav_leagues ?? [], fav_markets: (b.fav_markets ?? []).slice(0, 10), fav_stats: (b.fav_stats ?? []).slice(0, 3),
+  fav_leagues: b.fav_leagues ?? [], fav_markets: (b.fav_markets ?? []).slice(0, 10), fav_stats: (b.fav_stats ?? []).slice(0, 5),
   fav_streaks: (b.fav_streaks ?? []).slice(0, 3), fav_bookmakers: b.fav_bookmakers ?? [],
 });
 function getProfile(id: number | null): UserProfile {
@@ -277,8 +277,8 @@ function setStatsExt(x: StatsExt): void {
 }
 function critColumns(p: UserProfile, statsIn: string[], streaks: string[]): [string[], string[]] {
   const stats = statsIn.filter(statAvailable);
-  if (!p.criteria_profile) return [stats.slice(0, 3), streaks.slice(0, 3)];
-  return [[...new Set([...CRIT_STATS, ...stats])].slice(0, 3), [...new Set([...CRIT_STREAKS, ...streaks])].slice(0, 3)];
+  if (!p.criteria_profile) return [stats.slice(0, 5), streaks.slice(0, 3)];
+  return [[...new Set([...CRIT_STATS, ...stats])].slice(0, 5), [...new Set([...CRIT_STREAKS, ...streaks])].slice(0, 3)];
 }
 
 /** Orden por criterios: promedio descriptivo o criterio más bajo, de mayor a menor (sin dato al final). */
@@ -356,7 +356,9 @@ async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
   }
 
   if (p.criteria_profile && repo.mode === "api") void restoreExact(selected.filter((m) => leagueReady(m.leagueId, extra)));
-  let rows = selected.map((m) => buildRow(m, p, markets, stats, streaks, bookmaker, leagueReady(m.leagueId, extra)));
+  // también se calculan las estadísticas que se usan en filtros aunque no tengan columna
+  const calcStats = [...new Set([...stats, ...Object.keys(req.filters?.stats ?? {}).filter(statAvailable)])];
+  let rows = selected.map((m) => buildRow(m, p, markets, calcStats, streaks, bookmaker, leagueReady(m.leagueId, extra)));
   if (req.hide_without_odds && markets.length) rows = rows.filter((r) => r.markets[markets[0]]?.book != null);
   // solo cuentan los filtros con algún valor (abrir Filtros y dejarlo vacío no esconde nada)
   const hasFilters = countFilters(req.filters) > 0;
