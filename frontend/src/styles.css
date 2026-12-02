@@ -335,3 +335,7 @@ button.chip { font: inherit; color: var(--text); }
 
 .trash { padding: 0 4px; font-size: 13px; line-height: 1; }
 .missing-fav { display: inline-flex; align-items: center; gap: 2px; margin-right: 10px; }
+
+.fav-card { flex: 1 1 100%; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; background: var(--panel); margin-top: 4px; }
+.fav-card summary { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.fav-card summary .crit-avg { margin-left: auto; }

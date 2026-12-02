@@ -3,6 +3,7 @@ import { api, Catalog, Row } from "../api";
 import type { FavSnap, FavoritesResponse } from "../engine/local";
 import { access, cloud, listTelegramFavs, sendToTelegram, sharedFavs, TG_DEST_NAME, TgDest, TgFav } from "../data/cloud";
 import { telegramOk } from "../components/SendDialog";
+import { CardBody, critBand } from "../components/EscanerCard";
 import { FAVS_RULES } from "../components/SharedPanel";
 import MatchList from "../components/MatchList";
 import { SampleModal, TeamMatchesModal } from "../components/MatchModals";
@@ -270,6 +271,18 @@ export default function FavoritesPage({ catalog, onCount }: { catalog: Catalog; 
           {s.value != null && <> · <span className={s.value > 0 ? "pos" : "neg"}>{pct(s.value)}</span></>}
         </span>
         <BetBox snap={s} />
+        {s.card && (
+          // tarjeta del Escáner tal como se vio al marcar ⭐ (perfil con criterios): línea resumida que se despliega
+          <details className="fav-card">
+            <summary>
+              <span>📋 Tarjeta del Escáner</span>
+              <span className="muted small"> · {s.profile ?? ""} · guardada {fmtSaved(s.saved_at)}</span>
+              <b className={`crit-avg ${s.card.criteria?.weak ? "h0" : critBand(s.card.criteria?.avg ?? null)}`}>
+                {s.card.criteria?.avg == null ? "—" : `${Math.round(s.card.criteria.avg)}%`}</b>
+            </summary>
+            <CardBody card={s.card} marketName={mName(s.market)} />
+          </details>
+        )}
         {(() => {
           // estado en Telegram: en qué grupos está (se elige con la ⭐ de Pre partido)
           const t = tg?.get(String(s.id));
