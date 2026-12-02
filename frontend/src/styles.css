@@ -339,3 +339,6 @@ button.chip { font: inherit; color: var(--text); }
 .fav-card { flex: 1 1 100%; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; background: var(--panel); margin-top: 4px; }
 .fav-card summary { cursor: pointer; display: flex; align-items: center; gap: 6px; }
 .fav-card summary .crit-avg { margin-left: auto; }
+
+.crit-src { font-size: 11px; color: var(--muted); }
+.crit-src.exact { color: var(--accent); }

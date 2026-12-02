@@ -111,7 +111,9 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                           ? <span><b className="crit-avg h0">{r.criteria.avg === null ? "—" : `${Math.round(r.criteria.avg)}%`}</b> <small className="crit-hint">· pocos datos{r.criteria.cup ? " (copa)" : ""}</small></span>
                           : <b className={`crit-avg ${critBand(r.criteria.avg)}`}>{r.criteria.avg === null ? "—" : `${Math.round(r.criteria.avg)}%`}</b>}
                         <span className="crit-dots">{r.criteria.items.filter((x) => x.status !== "off").map((x) => <i key={x.key} className={`crit-${x.status}`}>{DOT[x.status]}</i>)}</span>
-                        {r.criteria.exact && <small className="muted">Escáner</small>}
+                        <small className={`crit-src ${r.criteria.exact ? "exact" : ""}`}
+                          title={r.criteria.exact ? "Como el Escáner: últimos partidos en todas las competiciones" : "Gratis: solo partidos de esta competición. Tocá para ver la versión del Escáner"}>
+                          {r.criteria.exact ? "Escáner · todas las comp." : "solo liga · tocá para Escáner"}</small>
                       </button>
                     ) : <span className="muted">—</span>}
                   </div>
