@@ -12,7 +12,7 @@ import * as AF from "../data/apiFootball";
 import { Cache } from "../data/storage";
 import { cloud, fetchTelegramAlerts, listSharedFavs, listSharedPresets, listSharedProfiles, publishSharedFavs, publishSharedPresets, publishSharedProfiles } from "../data/cloud";
 import type { SharedFav } from "../data/cloud";
-import { confirmLeagueType, h2hGames, h2hKey, isCup, loadLeagueSeasons, teamGames, teamKey } from "../data/repo";
+import { confirmLeagueType, h2hGames, h2hKey, isCup, loadLeagueSeasons, notifyChange, peekH2H, peekTeamGames, teamGames, teamKey } from "../data/repo";
 import { hasCopy } from "../data/tiered";
 import { evalCriteria, escanerDefault, teamCard } from "./criteria";
 import type { CriteriaProfile, EscanerCard } from "../api";
@@ -112,6 +112,26 @@ async function escanerCard(id: number, profileId: number | null, market: string)
   };
 }
 
+/** Recupera, sin gastar consultas, el análisis «como el Escáner» de los partidos cuyos datos ya están
+ *  guardados (en este dispositivo o en la nube: los analizó cualquiera de ustedes en las últimas horas).
+ *  Se intenta una vez por partido y sesión; si recupera alguno, avisa para recalcular la lista. */
+const peekedExact = new Set<number>();
+async function restoreExact(ms: MatchData[]): Promise<void> {
+  const todo = ms.filter((m) => !exact.has(m.id) && !peekedExact.has(m.id)).slice(0, 150);
+  if (!todo.length) return;
+  todo.forEach((m) => peekedExact.add(m.id));
+  let n = 0;
+  for (let i = 0; i < todo.length; i += 10) {
+    await Promise.all(todo.slice(i, i + 10).map(async (m) => {
+      const [th, ta, hh] = await Promise.all([peekTeamGames(m.homeId), peekTeamGames(m.awayId), peekH2H(m.homeId, m.awayId)].map((p) => p.catch(() => null)));
+      if (!th || !ta || !hh || exact.has(m.id)) return;
+      exact.set(m.id, { home: before(th, m), away: before(ta, m), h2h: before(hh, m) });
+      n++;
+    }));
+  }
+  if (n) notifyChange();
+}
+
 /** Cuántas consultas gastaría «Analizar como el Escáner» con estos partidos: solo cuenta lo que no está
  *  guardado en este dispositivo ni en la nube compartida (lo que bajó cualquiera de ustedes). */
 async function estimateExact(ids: number[]): Promise<number> {
@@ -189,14 +209,16 @@ function buildRow(m: MatchData, p: UserProfile, markets: string[], stats: string
   const cp = p.criteria_profile, mk0 = MARKETS_BY_KEY[markets[0]];
   if (cp && mk0) {
     const ex = exactSource(m);
-    const src = ex ?? {
+    // «solo liga» (gratis), siempre; y, si ya se analizó, el del Escáner (todas las competiciones)
+    let league = evalCriteria(cp, {
       home: h.teamMatches(m.leagueId, m.homeId, m.kickoff, "both", null),
       away: h.teamMatches(m.leagueId, m.awayId, m.kickoff, "both", null),
       h2h: h.teamMatches(m.leagueId, m.homeId, m.kickoff, "both", null).filter((x) => x.homeId === m.awayId || x.awayId === m.awayId),
-    };
-    row.criteria = evalCriteria(cp, src, m.homeId, m.awayId, mk0, !!ex);
+    }, m.homeId, m.awayId, mk0, false);
     // en copas, con los partidos del torneo casi nunca alcanza: se pide analizar
-    if (!ex && isCup(m.leagueId)) row.criteria = { ...row.criteria, cup: true, weak: true, pass: false };
+    if (isCup(m.leagueId)) league = { ...league, cup: true, weak: true, pass: false };
+    if (ex) { row.criteria = evalCriteria(cp, ex, m.homeId, m.awayId, mk0, true); row.criteria_league = league; }
+    else row.criteria = league;
   }
   return row;
 }
@@ -297,6 +319,7 @@ async function prematch(req: PrematchRequest): Promise<PrematchResponse> {
     ensureOdds(req.date, oddsLeagues);
   }
 
+  if (p.criteria_profile && repo.mode === "api") void restoreExact(selected.filter((m) => leagueReady(m.leagueId, extra)));
   let rows = selected.map((m) => buildRow(m, p, markets, stats, streaks, bookmaker, leagueReady(m.leagueId, extra)));
   if (req.hide_without_odds && markets.length) rows = rows.filter((r) => r.markets[markets[0]]?.book != null);
   // solo cuentan los filtros con algún valor (abrir Filtros y dejarlo vacío no esconde nada)
@@ -704,6 +727,7 @@ async function favorites(): Promise<FavoritesResponse> {
   ensureLeagues(leagues.filter((l) => !leagueReady(l, extra)), extra);
   for (const d of new Set(found.filter((m) => m.status === "NS").map((m) => m.kickoff.slice(0, 10))))
     ensureOdds(d, [...new Set(found.filter((m) => m.kickoff.startsWith(d)).map((m) => m.leagueId))]);
+  if (p.criteria_profile) void restoreExact(found.filter((m) => leagueReady(m.leagueId, extra)));
   const rows = found.map((m) => buildRow(m, p, markets, stats, streaks, bookmaker, leagueReady(m.leagueId, extra)))
     .sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   return {

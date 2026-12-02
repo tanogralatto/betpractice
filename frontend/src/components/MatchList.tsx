@@ -107,13 +107,19 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                     <span className="m-title">Criterios</span>
                     {r.criteria ? (
                       <button className="crit-cell" title="Ver la tarjeta como en el Escáner" onClick={() => setCritRow(r)}>
-                        {r.criteria.weak
+                        {r.criteria.exact ? (<>
+                          {/* analizado: los dos números, el del Escáner primero */}
+                          <span><b className={`crit-avg ${r.criteria.weak ? "h0" : critBand(r.criteria.avg)}`}>{r.criteria.avg === null ? "—" : `${Math.round(r.criteria.avg)}%`}</b> <small className="crit-src exact">Escáner</small></span>
+                          {r.criteria_league && (
+                            <span className="crit-league" title="Gratis: solo partidos de esta competición">
+                              {r.criteria_league.avg === null ? "—" : `${Math.round(r.criteria_league.avg)}%`} <small>solo liga{r.criteria_league.weak ? " · pocos datos" : ""}</small>
+                            </span>
+                          )}
+                        </>) : r.criteria.weak
                           ? <span><b className="crit-avg h0">{r.criteria.avg === null ? "—" : `${Math.round(r.criteria.avg)}%`}</b> <small className="crit-hint">· pocos datos{r.criteria.cup ? " (copa)" : ""}</small></span>
                           : <b className={`crit-avg ${critBand(r.criteria.avg)}`}>{r.criteria.avg === null ? "—" : `${Math.round(r.criteria.avg)}%`}</b>}
                         <span className="crit-dots">{r.criteria.items.filter((x) => x.status !== "off").map((x) => <i key={x.key} className={`crit-${x.status}`}>{DOT[x.status]}</i>)}</span>
-                        <small className={`crit-src ${r.criteria.exact ? "exact" : ""}`}
-                          title={r.criteria.exact ? "Como el Escáner: últimos partidos en todas las competiciones" : "Gratis: solo partidos de esta competición. Tocá para ver la versión del Escáner"}>
-                          {r.criteria.exact ? "Escáner · todas las comp." : "solo liga · tocá para Escáner"}</small>
+                        {!r.criteria.exact && <small className="crit-src" title="Gratis: solo partidos de esta competición">solo liga · tocá para Escáner</small>}
                       </button>
                     ) : <span className="muted">—</span>}
                   </div>
