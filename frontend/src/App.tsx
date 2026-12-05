@@ -1,3 +1,4 @@
+import { onStorageError } from "./data/storage";
 import ApiCounter from "./components/ApiCounter";
 import { useCallback, useEffect, useState } from "react";
 import Settings from "./components/Settings";
@@ -40,6 +41,9 @@ export default function App() {
     return () => { off(); clearTimeout(tPrune); };
   }, []);
 
+  // aviso si no se pudo guardar algo (por ejemplo, sin espacio en el navegador)
+  const [storageErr, setStorageErr] = useState("");
+  useEffect(() => onStorageError(setStorageErr), []);
   const reloadProfiles = useCallback(async () => setProfiles(await api.profiles()), []);
   // perfiles de las demás personas: al abrir (cuando ya hay sesión) y cada vez que se cambia de pestaña
   useEffect(() => {
@@ -90,6 +94,7 @@ export default function App() {
         </div>
       </header>
       {error && <div className="error">{error}</div>}
+      {storageErr && <div className="error">⚠ {storageErr} <button className="link" onClick={() => setStorageErr("")}>Cerrar</button></div>}
       {/* Pre partido queda abierto (oculto) al cambiar de pestaña: así no se pierden preset, ligas, filtros, etc. */}
       {catalog && profiles.length > 0 && (
         <div style={{ display: tab === "prematch" ? undefined : "none" }}>
