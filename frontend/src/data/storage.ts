@@ -5,8 +5,44 @@ export const SYNC_KEYS = new Set(["cuotas-reales.v1", "cr:favoritos", "cr:favori
 let onSyncChange: ((key: string) => void) | null = null;
 export const setSyncListener = (fn: (key: string) => void) => { onSyncChange = fn; };
 
+// Favoritos y Favoritos VIP se guardan en IndexedDB (mucho más espacio) y no en localStorage: este
+// sitio comparte localStorage con la otra app (unos 5 MB entre las dos) y, si se llena, no se podían
+// guardar favoritos nuevos. Se leen de memoria (cargada al abrir con initPersistent) y se escriben en
+// IndexedDB en segundo plano. Si IndexedDB no anda, siguen en localStorage como antes.
+export const BIG_KEYS = new Set(["cr:favoritos", "cr:favoritos-borrados", "cr:favoritos-vip", "cr:favoritos-vip-borrados"]);
+const mem = new Map<string, unknown>();
+let bigReady = false; // true = IndexedDB disponible y cargado
+
+// Aviso cuando no se pudo guardar algo (en vez de fallar callado)
+const errListeners = new Set<(msg: string) => void>();
+export const onStorageError = (fn: (msg: string) => void) => { errListeners.add(fn); return () => { errListeners.delete(fn); }; };
+const storageError = (msg: string) => errListeners.forEach((f) => f(msg));
+const isFav = (k: string) => k.startsWith("cr:favoritos");
+
+/** Carga Favoritos / Favoritos VIP desde IndexedDB (y pasa ahí lo que estaba en localStorage). Antes de mostrar la app. */
+export async function initPersistent(): Promise<void> {
+  try {
+    const loaded = new Map<string, unknown>();
+    for (const k of BIG_KEYS) {
+      const row = await tx<{ v: unknown }>("readonly", (st) => st.get(`ls:${k}`));
+      let v: unknown = row ? row.v : undefined;
+      const old = localStorage.getItem(k);
+      if (v === undefined && old !== null) {
+        v = JSON.parse(old);
+        await tx("readwrite", (st) => st.put({ t: Date.now(), v }, `ls:${k}`));
+      }
+      if (v !== undefined) loaded.set(k, v);
+    }
+    // recién con todo cargado se pasa a IndexedDB y se libera el espacio de localStorage
+    loaded.forEach((v, k) => mem.set(k, v));
+    bigReady = true;
+    for (const k of BIG_KEYS) localStorage.removeItem(k);
+  } catch { /* sin IndexedDB: localStorage como antes */ }
+}
+
 export const LS = {
   get<T>(k: string, d: T): T {
+    if (bigReady && BIG_KEYS.has(k)) return mem.has(k) ? (mem.get(k) as T) : d;
     try {
       const v = localStorage.getItem(k);
       return v === null ? d : (JSON.parse(v) as T);
@@ -15,15 +51,25 @@ export const LS = {
     }
   },
   set(k: string, v: unknown, fromSync = false): void {
-    try {
-      localStorage.setItem(k, JSON.stringify(v));
-    } catch { /* sin espacio o bloqueado: se ignora */ }
+    if (bigReady && BIG_KEYS.has(k)) {
+      mem.set(k, v);
+      tx("readwrite", (st) => st.put({ t: Date.now(), v }, `ls:${k}`))
+        .catch(() => storageError("No se pudieron guardar los favoritos en este navegador (sin espacio o bloqueado). Lo último que marcaste puede perderse al cerrar."));
+    } else {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch {
+        // sin espacio o bloqueado: se avisa si es algo importante
+        if (isFav(k) || k === "cuotas-reales.v1") storageError("El navegador no tiene espacio para guardar. Lo último que cambiaste no quedó guardado. Probá liberar espacio en ⚙ Ajustes.");
+      }
+    }
     if (!fromSync && SYNC_KEYS.has(k)) {
       try { localStorage.setItem(`cr:mod:${k}`, String(Date.now())); } catch { /* nada */ }
       onSyncChange?.(k);
     }
   },
   del(k: string): void {
+    if (BIG_KEYS.has(k)) { mem.delete(k); void tx("readwrite", (st) => st.delete(`ls:${k}`)).catch(() => undefined); }
     try { localStorage.removeItem(k); } catch { /* nada */ }
   },
 };
