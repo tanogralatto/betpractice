@@ -29,8 +29,9 @@ export default function AccessPanel() {
     <div>
       <h4>Personas con acceso</h4>
       <p className="muted small">
-        Para pedir acceso, la persona abre la app, entra con Google y toca “Pedir acceso”. Habilitarla acá <b>no</b> le da acceso a tu otra app.
-        Cada uno usa su propia clave de API-Football y tiene sus propios perfiles y partidos.
+        Entran solo vos y las personas <b>habilitadas</b>. A las demás (y a quien le quites el acceso) les aparece «Estamos en mantenimiento»
+        y no pueden entrar. Para que alguien nuevo pida acceso: abre la app, toca 5 veces el ícono 🛠️, entra con Google y toca «Pedir acceso».
+        Habilitarla acá <b>no</b> le da acceso a tu otra app.
       </p>
       {err && <div className="error">{err}</div>}
       {!users && !err && <p className="muted">Cargando…</p>}
