@@ -2,19 +2,33 @@ import { useState } from "react";
 import { access, cloud, requestAccess, signIn, signOut } from "../data/cloud";
 import { Cache } from "../data/storage";
 
-/** Pantalla de entrada: solo pasan las personas habilitadas por el dueño. */
+/** Pantalla de entrada. Por ahora muestra «En mantenimiento» a todos; el dueño entra con su cuenta.
+ *  Si se cerró la sesión: tocar 5 veces la llave inglesa muestra «Entrar con Google». */
 export default function Gate() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [taps, setTaps] = useState(0);
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setErr("");
     try { await fn(); } catch (e: any) { setErr(e?.message ?? String(e)); } finally { setBusy(false); }
   };
   const s = access.state;
+  const hidden = taps >= 5; // entrada escondida
   return (
     <div className="gate">
       <div className="gate-box">
-        <div className="brand">⚽ Cuotas reales</div>
+        <div className="maint-icon" onClick={() => setTaps((t) => t + 1)} aria-hidden="true">🛠️</div>
+        <h2 className="maint-title">Estamos en mantenimiento</h2>
+        <p className="muted">Estamos haciendo mejoras en la app. Volvemos pronto.</p>
+        {hidden && <Hidden />}
+      </div>
+    </div>
+  );
+
+  // lo de siempre (entrar, pedir acceso, errores), solo con la entrada escondida
+  function Hidden() {
+    return (
+      <div className="gate-hidden">
         {s === "loading" && <p className="muted">Verificando el acceso… <span className="small">{access.step}</span></p>}
         {s === "login" && (
           <>
@@ -44,6 +58,6 @@ export default function Gate() {
         {(err || (s === "login" && access.error)) && <div className="error">{err || access.error}</div>}
         {cloud.user && s !== "loading" && <button className="ghost" onClick={() => run(signOut)}>Entrar con otra cuenta</button>}
       </div>
-    </div>
-  );
+    );
+  }
 }
