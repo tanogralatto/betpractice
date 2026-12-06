@@ -148,14 +148,14 @@ export function TeamMatchesModal({ row, markets, profileId, catalog, onClose }: 
           </p>
           <table className="grid compact">
             <thead>
-              <tr><th>Fecha</th><th className="l">Competición</th><th>Local</th><th>FT</th><th>HT</th><th>Visitante</th>
+              <tr><th>Fecha</th><th className="l hide-cel">Competición</th><th>Local</th><th>FT</th><th>HT</th><th>Visitante</th>
                 {tab !== "h2h" && <th>Resultado</th>}<th>{name(market)}</th><th></th></tr>
             </thead>
             <tbody>
               {shown.map((g) => (
                 <tr key={g.id} className={g.same_league ? "" : "other-comp"}>
                   <td>{fmtDate(g.date)}</td>
-                  <td className="l small">{g.league}</td>
+                  <td className="l small hide-cel">{g.league}</td>
                   <td className={g.home_id === teamId ? "b" : ""}>{g.home}</td>
                   <td className="c">{g.ft[0]}-{g.ft[1]}</td>
                   <td className="c muted">{g.ht[0]}-{g.ht[1]}</td>
