@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { access, cloud, onCloud, signIn, signOut } from "../data/cloud";
-import AccessPanel from "./AccessPanel";
 import SharedPanel from "./SharedPanel";
 import { onSync, syncNow, syncState } from "../data/sync";
 import { api } from "../api";
@@ -51,7 +50,7 @@ export default function Settings({ onClose, onChanged }: { onClose: () => void; 
       )}
 
       <SharedPanel />
-      {access.state === "owner" && <AccessPanel />}
+      {access.state === "owner" && <p className="muted small">Las personas con acceso se manejan en la pestaña <b>🔑 Accesos</b>.</p>}
 
       <h4>Clave de API-Football</h4>
       {src === "otra-app" && <p className="ok-msg small">✔ Se está usando la clave que ya tenés guardada en tu otra app de este sitio.</p>}

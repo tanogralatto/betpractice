@@ -1,3 +1,4 @@
+import AccessPanel from "./components/AccessPanel";
 import { onStorageError } from "./data/storage";
 import ApiCounter from "./components/ApiCounter";
 import { useCallback, useEffect, useState } from "react";
@@ -15,7 +16,7 @@ import { startSync } from "./data/sync";
 import { Cache } from "./data/storage";
 import { reload as reloadStore } from "./engine/store";
 
-type Tab = "prematch" | "favorites" | "telegram" | "profile";
+type Tab = "prematch" | "favorites" | "telegram" | "profile" | "access";
 
 
 export default function App() {
@@ -66,10 +67,8 @@ export default function App() {
   }, [version]);
 
   const active = profiles.find((p) => p.is_active);
-  // Por ahora solo entra el dueño: los demás (también los habilitados) ven «En mantenimiento».
-  // Para volver a dejar entrar a los habilitados, poner SOLO_DUENO = false.
-  const SOLO_DUENO = true;
-  if (GATED && accessState !== "owner" && (SOLO_DUENO || accessState !== "ok")) return <Gate />;
+  // Entran el dueño y las personas que habilitó en la pestaña 🔑 Accesos; los demás ven «En mantenimiento».
+  if (GATED && accessState !== "owner" && accessState !== "ok") return <Gate />;
 
   return (
     <div className="app">
@@ -82,6 +81,7 @@ export default function App() {
           </button>
           <button className={tab === "telegram" ? "on" : ""} onClick={() => setTab("telegram")}>💎 Favoritos VIP</button>
           <button className={tab === "profile" ? "on" : ""} onClick={() => setTab("profile")}>Perfil</button>
+          {accessState === "owner" && <button className={tab === "access" ? "on" : ""} onClick={() => setTab("access")}>🔑 Accesos</button>}
         </nav>
         {meta?.provider === "api_football" && <ApiCounter />}
         <div className="muted small">
@@ -107,6 +107,8 @@ export default function App() {
       )}
       {catalog && profiles.length > 0 && (tab === "prematch" ? null : tab === "favorites" ? (
         <FavoritesPage key={version} catalog={catalog} onCount={setFavCount} />
+      ) : tab === "access" && accessState === "owner" ? (
+        <div className="favorites"><h2>🔑 Accesos</h2><AccessPanel /></div>
       ) : tab === "telegram" ? (
         <FavoritesPage key={`vip-${version}`} catalog={catalog} onCount={() => undefined} list="vip" />
       ) : (
