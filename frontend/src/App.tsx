@@ -66,7 +66,10 @@ export default function App() {
   }, [version]);
 
   const active = profiles.find((p) => p.is_active);
-  if (GATED && accessState !== "owner" && accessState !== "ok") return <Gate />;
+  // Por ahora solo entra el dueño: los demás (también los habilitados) ven «En mantenimiento».
+  // Para volver a dejar entrar a los habilitados, poner SOLO_DUENO = false.
+  const SOLO_DUENO = true;
+  if (GATED && accessState !== "owner" && (SOLO_DUENO || accessState !== "ok")) return <Gate />;
 
   return (
     <div className="app">
