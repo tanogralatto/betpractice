@@ -1,6 +1,20 @@
 import { useEffect, useState } from "react";
 import { AccessUser, setUserAccess, watchAccessList } from "../data/cloud";
 
+/** «hoy 14:32», «ayer 09:10», «3 dic 20:05» o «nunca». */
+export function lastLogin(ms?: number, now = Date.now()): string {
+  if (!ms) return "nunca";
+  const d = new Date(ms), n = new Date(now);
+  const hm = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 86400000);
+  if (diff === 0) return `hoy ${hm}`;
+  if (diff === 1) return `ayer ${hm}`;
+  const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+  if (d.getFullYear() !== n.getFullYear()) opts.year = "numeric";
+  return `${d.toLocaleDateString("es-AR", opts).replace(".", "")} ${hm}`;
+}
+
 /** Solo para el dueño: habilitar o quitar el acceso a esta app. */
 export default function AccessPanel() {
   const [users, setUsers] = useState<AccessUser[] | null>(null);
@@ -19,7 +33,8 @@ export default function AccessPanel() {
   const others = (users ?? []).filter((u) => !asked.includes(u) && !enabled.includes(u));
   const Item = ({ u }: { u: AccessUser }) => (
     <li className="access-item">
-      <span><b>{u.nombre || "Sin nombre"}</b><br /><span className="muted small">{u.email}</span></span>
+      <span><b>{u.nombre || "Sin nombre"}</b><br /><span className="muted small">{u.email}</span>
+        <br /><span className="muted small">Último ingreso: {lastLogin(u.ultimoIngreso)}</span></span>
       {u.cuotasreales === true
         ? <button onClick={() => toggle(u, false)}>Quitar acceso</button>
         : <button className="primary" onClick={() => toggle(u, true)}>Habilitar</button>}
