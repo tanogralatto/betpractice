@@ -495,3 +495,5 @@ button.chip { font: inherit; color: var(--text); }
 }
 .only-cel { display: none; }
 @media (max-width: 900px) { .only-cel { display: block; } .hd-table .hd-res { font-size: 10px; padding: 2px 7px; } }
+.hd-res.nl { background: #2a1d40; color: #c9a7ff; }
+.hd-nl { color: #c9a7ff; }

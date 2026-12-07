@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, Catalog, Row } from "../api";
 import type { FavList, FavSnap, FavoritesResponse } from "../engine/local";
 import { access, cloud, listTelegramFavs, sendToTelegram, sharedFavs, TG_DEST_NAME, TgDest, TgFav } from "../data/cloud";
@@ -16,6 +16,7 @@ const fmtDay = (d: string) => {
 };
 const fmtSaved = (iso: string) =>
   new Date(iso).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const isTgMarket = (m: string | null | undefined) => (m ?? "ou_ht_over_0_5") === "ou_ht_over_0_5";
 const pct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
 
 export default function FavoritesPage({ catalog, onCount, list = "fav" }: { catalog: Catalog; onCount: (n: number) => void; list?: FavList }) {
@@ -78,6 +79,39 @@ export default function FavoritesPage({ catalog, onCount, list = "fav" }: { cata
   const inProf = (x?: FavSnap) => !prof || (x?.profile ?? "Sin perfil") === prof;
   const rows = useMemo(() => (data ? data.rows.filter((r) => inProf(data.saved[r.id])) : []), [data, prof]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useMemo(() => (data ? data.history.filter((x) => inProf(x)) : []), [data, prof]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ---- que todo favorito de Over 0.5 1T quede seguido por el programa de alertas ----
+  const noTg = useMemo(() => (!data || !tg ? [] : data.rows.filter((r) => {
+    const sv = data.saved[r.id];
+    return sv && telegramOk(sv.market, r.status) && !tg.get(String(r.id))?.dests.some(mineDest);
+  })), [data, tg]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tgWanted = data ? data.rows.filter((r) => isTgMarket(data.saved[r.id]?.market) && r.status === "NS").length : 0;
+  const [fixing, setFixing] = useState(false);
+  const [fixErr, setFixErr] = useState("");
+  const tried = useRef(new Set<number>());
+  /** Manda al grupo ⭐ Favoritos de Telegram los que faltan (sin tocar los grupos VIP que ya tengan). */
+  const sendMissing = async (rs: Row[]) => {
+    if (vip || !rs.length || !data) return;
+    setFixing(true); setFixErr("");
+    let bad = "";
+    for (const r of rs) {
+      const sv = data.saved[r.id];
+      if (!sv) continue;
+      const cur = tg?.get(String(r.id))?.dests ?? [];
+      const res = await sendToTelegram({ id: sv.id, kickoff: sv.kickoff, home: sv.home, away: sv.away, league: sv.league, country: sv.country ?? "", profile: sv.profile },
+        [...new Set<TgDest>([...cur, "common"])]);
+      if (res === "denied") { bad = "Tu cuenta no puede mandar a Telegram: tiene que estar aprobada en el Escáner (Accesos)."; break; }
+      if (res === "error") bad = "No se pudo mandar algún partido a Telegram. Probá de nuevo.";
+    }
+    setFixErr(bad); setFixing(false); setTgTick((x) => x + 1);
+  };
+  // arreglo automático: al abrir Favoritos, los que faltan se mandan solos (una vez por visita cada uno)
+  useEffect(() => {
+    const todo = noTg.filter((r) => !tried.current.has(r.id));
+    if (vip || fixing || !todo.length) return;
+    todo.forEach((r) => tried.current.add(r.id));
+    void sendMissing(todo);
+  }, [noTg]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const days = useMemo(() => [...new Set(rows.map((r) => r.kickoff.slice(0, 10)))], [rows]);
 
   const extra = (r: Row) => {
@@ -110,11 +144,18 @@ export default function FavoritesPage({ catalog, onCount, list = "fav" }: { cata
           </details>
         )}
         {(() => {
-          // estado en Telegram: en qué grupos está (se elige con la ⭐ de Pre partido)
+          // estado en Telegram: ¿lo sigue el programa de alertas en el grupo de esta lista?
           const t = tg?.get(String(s.id));
-          if (t?.dests.length) return <span className="tg-ok small" title="Lo sigue el programa de alertas">📲 {t.dests.map((d) => TG_DEST_NAME[d]).join(" · ")}</span>;
-          if (tg && cloud.user && telegramOk(s.market, r.status)) return <span className="muted small">📲 Sin alerta de Telegram (mandalo con la ⭐ de Pre partido)</span>;
-          return null;
+          if (t?.dests.some(mineDest)) return <span className="tg-ok small" title="Lo sigue el programa de alertas">✅ En Telegram: {t.dests.map((d) => TG_DEST_NAME[d]).join(" · ")}</span>;
+          if (!isTgMarket(s.market)) return <span className="muted small">📲 Sin alerta: las alertas son solo para Over 0.5 1T</span>;
+          if (!cloud.user) return <span className="tg-no small">⚠ Sin alerta: no entraste con Google</span>;
+          if (!tg) return null;
+          if (r.status !== "NS") return <span className="tg-no small">⚠ No quedó en Telegram (ya empezó)</span>;
+          return (
+            <span className="tg-no small">⚠ No está en Telegram
+              {!vip && <> <button className="link" disabled={fixing} onClick={() => sendMissing([r])}>Mandar a Telegram</button></>}
+            </span>
+          );
         })()}
         {s.tg_follow === "denied" && <span className="muted small" title="Tu cuenta no puede escribir en Favoritos de la otra app">Sin permiso para el seguimiento Telegram</span>}
         {s.tg_follow === "error" && <span className="tg-no" title="Volvé a marcar la estrella para reintentar">No se pudo enviar a Telegram</span>}
@@ -140,6 +181,24 @@ export default function FavoritesPage({ catalog, onCount, list = "fav" }: { cata
         <>
           {sharedFavs.disabled && access.state === "owner" && <FavsRules />}
           {!!data?.loading && <p className="muted">Bajando datos de API-Football…</p>}
+          {data && tgWanted > 0 && (
+            !cloud.user ? (
+              <div className="error" role="alert">⚠ <b>No entraste con Google</b>: tus favoritos no pueden tener alerta de Telegram. Entrá desde ⚙ Ajustes.</div>
+            ) : !tg ? (
+              <div className="notice">Revisando que tus favoritos estén en Telegram…</div>
+            ) : fixing ? (
+              <div className="notice">Mandando a Telegram los favoritos que faltaban…</div>
+            ) : noTg.length ? (
+              <div className="error" role="alert">
+                ⚠ <b>{noTg.length} {noTg.length === 1 ? "favorito no tiene" : "favoritos no tienen"} alerta de Telegram.</b>{" "}
+                {vip ? "Volvé a marcarlos con la ⭐ de Pre partido eligiendo el grupo VIP."
+                  : <button className="link" onClick={() => sendMissing(noTg)}>Mandar todos a Telegram</button>}
+                {fixErr && <><br />{fixErr}</>}
+              </div>
+            ) : (
+              <p className="tg-ok small">✅ Todos tus favoritos por jugarse de Over 0.5 1T están en Telegram.</p>
+            )
+          )}
           {data && !rows.length && !data.missing.filter((m) => inProf(m)).length && (
             <div className="empty">No tenés partidos guardados por jugarse. En <b>Pre partido</b> tocá la estrella ☆ de un partido para guardarlo acá.
               Cuando terminan pasan al <b>Historial</b>.</div>
