@@ -124,7 +124,7 @@ export async function push(data: CloudData): Promise<void> {
 // "cuotasreales" (true = habilitado). Aprobar acá NO cambia "estado", que es el acceso a la otra app.
 // Las reglas ya permiten: cada uno lee su documento y crea su pedido; el dueño lee y cambia todos.
 export type Access = "loading" | "login" | "owner" | "ok" | "none" | "pending" | "blocked" | "error";
-export interface AccessUser { uid: string; email: string; nombre: string; cuotasreales?: boolean; solicita?: string; estado?: string; creado?: number }
+export interface AccessUser { uid: string; email: string; nombre: string; cuotasreales?: boolean; solicita?: string; estado?: string; creado?: number; ultimoIngreso?: number }
 
 export const access = { state: "loading" as Access, error: "", step: "" };
 let unsubOwn: (() => void) | null = null;
@@ -251,7 +251,7 @@ export async function watchAccessList(fn: (users: AccessUser[]) => void, onErr: 
   return F.onSnapshot(F.collection(db, "acceso_tanoapp"), (snap) => {
     fn(snap.docs.map((d) => {
       const x = d.data();
-      return { uid: d.id, email: x.email ?? "", nombre: x.nombre ?? "", cuotasreales: x.cuotasreales, solicita: x.solicita, estado: x.estado, creado: x.creado?.toMillis?.() };
+      return { uid: d.id, email: x.email ?? "", nombre: x.nombre ?? "", cuotasreales: x.cuotasreales, solicita: x.solicita, estado: x.estado, creado: x.creado?.toMillis?.(), ultimoIngreso: x.ultimoIngreso?.toMillis?.() };
     }));
   }, (e) => onErr(e.message));
 }
