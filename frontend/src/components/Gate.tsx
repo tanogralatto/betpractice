@@ -27,6 +27,8 @@ export default function Gate() {
 
   // lo de siempre (entrar, pedir acceso, errores), solo con la entrada escondida
   function Hidden() {
+    // a quien le quitaron el acceso no se le muestra nada más: solo el cartel de mantenimiento
+    if (s === "blocked") return null;
     return (
       <div className="gate-hidden">
         {s === "loading" && <p className="muted">Verificando el acceso… <span className="small">{access.step}</span></p>}
@@ -45,7 +47,6 @@ export default function Gate() {
         {s === "pending" && (
           <p>Entraste como <b>{cloud.user?.email}</b>. Tu pedido de acceso está <b>pendiente</b>: cuando te habiliten, esta pantalla se abre sola.</p>
         )}
-        {s === "blocked" && <p>La cuenta <b>{cloud.user?.email}</b> no tiene acceso a esta app.</p>}
         {s === "error" && (
           <>
             <div className="error">No se pudo verificar el acceso: {access.error}</div>
