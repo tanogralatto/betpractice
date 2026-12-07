@@ -673,7 +673,7 @@ function setBet(id: number, stake: number | null, oddsTaken: number | null, l: F
 export const TG_MARKET = "ou_ht_over_0_5";
 let tgChecking = false;
 /** Cruza los partidos terminados de +0,5 1T con las alertas de Telegram (solo lectura, pocas lecturas). */
-async function checkTelegram(f: Record<string, FavSnap>): Promise<void> {
+async function checkTelegram(f: Record<string, FavSnap>, l: FavList = "fav"): Promise<void> {
   if (repo.mode !== "api" || !cloud.user || tgChecking) return;
   const now = Date.now(), recent = new Date(now - 3 * 864e5).toLocaleDateString("en-CA");
   const todo = Object.values(f).filter((x) => x.result && (x.market ?? TG_MARKET) === TG_MARKET && (
@@ -685,7 +685,7 @@ async function checkTelegram(f: Record<string, FavSnap>): Promise<void> {
   try {
     const alerts = await fetchTelegramAlerts(todo.map((x) => x.id));
     if (!alerts) return; // sin permiso: quedan "sin datos de alertas"
-    const cur = favMap();
+    const cur = favMap(l);
     for (const x of todo) {
       if (!cur[x.id]) continue;
       const a = alerts.get(x.id) ?? null;
@@ -695,7 +695,7 @@ async function checkTelegram(f: Record<string, FavSnap>): Promise<void> {
           doubtful: !!a?.doubtful, estimated: !!a?.estimated },
       };
     }
-    saveFavs(cur);
+    saveFavs(cur, l);
   } finally {
     tgChecking = false;
   }
@@ -816,7 +816,7 @@ async function favorites(l: FavList = "fav"): Promise<FavoritesResponse> {
     changed = true;
   }
   if (changed) save(f);
-  if (l === "fav") { await checkTelegram(f); Object.assign(f, favMap()); } // con lo que se anotó de Telegram
+  await checkTelegram(f, l); Object.assign(f, favMap(l)); // con lo que se anotó de Telegram (en ⭐ y en 💎 VIP)
 
   const p = getProfile(null);
   const markets = p.fav_markets;
