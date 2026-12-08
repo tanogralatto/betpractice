@@ -14,6 +14,17 @@ export default function Gate() {
   };
   const s = access.state;
   const hidden = taps >= 5; // entrada escondida
+  // mientras se verifica el acceso: pantalla neutra (el cartel de mantenimiento solo si no tiene acceso)
+  if (s === "loading" && !hidden) {
+    return (
+      <div className="gate">
+        <div className="gate-box" role="status" aria-live="polite">
+          <div className="maint-icon" onClick={() => setTaps((t) => t + 1)} aria-hidden="true">⚽</div>
+          <p className="muted">Cargando…</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="gate">
       <div className="gate-box">
