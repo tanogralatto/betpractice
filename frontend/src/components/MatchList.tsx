@@ -2,6 +2,7 @@ import { ReactNode, useState } from "react";
 import type { Catalog, Row } from "../api";
 import Flag from "./Flag";
 import EscanerCardModal, { critBand } from "./EscanerCard";
+import { ColSort, nextSort, ranker } from "./StatColumns";
 
 const fmt = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? "—" : v.toFixed(d));
 
@@ -23,7 +24,7 @@ const shortStat = (n: string) => n.replace("Goles totales", "Goles tot.").replac
 const DOT: Record<string, string> = { ok: "●", no: "○", ne: "◌", off: "·" };
 
 /** Lista de partidos (tarjeta + bloques de mercados, estadísticas y rachas). */
-export default function MatchList({ rows, markets, stats, streaks, catalog, isFav, onFav, onTeams, onSample, extra, empty, profileId = null, onAnalyzed, onDelete }: {
+export default function MatchList({ rows, markets, stats, streaks, catalog, isFav, onFav, onTeams, onSample, extra, empty, profileId = null, onAnalyzed, onDelete, sort, onSort }: {
   rows: Row[]; markets: string[]; stats: string[]; streaks: string[]; catalog: Catalog;
   isFav: (id: number) => boolean; onFav: (r: Row) => void; onTeams: (r: Row) => void; onSample: (r: Row) => void;
   extra?: (r: Row) => ReactNode; empty: string;
@@ -31,6 +32,8 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
   profileId?: number | null; onAnalyzed?: () => void;
   /** botón 🗑 en la tarjeta (Favoritos) */
   onDelete?: (r: Row) => void;
+  /** Pre partido: colores según el día y orden tocando el título de la columna */
+  sort?: ColSort | null; onSort?: (s: ColSort | null) => void;
 }) {
   const [critRow, setCritRow] = useState<Row | null>(null);
   const hasCrit = rows.some((r) => r.criteria);
@@ -45,14 +48,29 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
   // con muchas columnas, mínimos más chicos para que entre sin deslizar hacia el costado
   const many = stats.length + streaks.length + (hasCrit ? 1 : 0) > 5;
   const gridCols = `minmax(${many ? 186 : 260}px, 330px) ${markets.map(() => `minmax(${many ? 108 : 150}px, 180px)`).join(" ")} ${stats.map(statW).join(" ")} ${streaks.map(() => `minmax(${many ? 80 : 110}px, 140px)`).join(" ")}${hasCrit ? " minmax(110px, 150px)" : ""} 1fr`;
+  // colores por posición entre los partidos de la lista (solo donde se puede ordenar: Pre partido)
+  const paint = !!onSort;
+  const rk = (vals: (number | null | undefined)[]) => (paint ? ranker(vals) : () => "");
+  const sRank = Object.fromEntries(stats.map((k) => [k, {
+    lv: rk(rows.flatMap((r) => [r.stats[k]?.home, r.stats[k]?.away])),
+    ag: rk(rows.flatMap((r) => [r.stats[k]?.home_against, r.stats[k]?.away_against])),
+    avg: rk(rows.map((r) => r.stats[k]?.avg)),
+  }]));
+  const kRank = Object.fromEntries(streaks.map((k) => [k, rk(rows.flatMap((r) => [r.streaks[k]?.home, r.streaks[k]?.away]))]));
+  const head = (id: string, label: string, title?: string) => {
+    if (!onSort) return <span key={id} title={title}>{label}</span>;
+    const on = sort?.id === id;
+    return <button key={id} className={`m-hbtn ${on ? "on" : ""}`} title={`${title ?? label}: tocá para ordenar`}
+      onClick={() => onSort(nextSort(sort ?? null, id))}>{label}{on ? (sort!.dir === -1 ? " ▾" : " ▴") : ""}</button>;
+  };
   return (
           <div className={`matches ${many ? "many" : ""}`} style={{ ["--cols" as any]: gridCols }}>
             <div className="m-head">
               <span>Partido</span>
               {markets.map((k, i) => <span key={k} className={i === 0 ? "main" : ""}>{mName[k] ?? k}</span>)}
-              {stats.map((k) => <span key={k} title={sName[k]}>{shortStat(sName[k])}</span>)}
-              {streaks.map((k) => <span key={k}>{kName[k]}</span>)}
-              {hasCrit && <span>Criterios</span>}
+              {stats.map((k) => head(`s:${k}`, shortStat(sName[k]), sName[k]))}
+              {streaks.map((k) => head(`k:${k}`, kName[k]))}
+              {hasCrit && head("c:crit", "Criterios")}
               <span></span>
             </div>
             {rows.map((r) => (
@@ -101,10 +119,10 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                       {splitStat.has(k) ? (
                         // por equipo: lo que hace y lo que le hacen
                         <div className="m-mini m-split"><span></span><i>hace</i><i>recibe</i>
-                          <span>L</span><b>{fmt(st?.home)}</b><b>{fmt(st?.home_against)}</b>
-                          <span>V</span><b>{fmt(st?.away)}</b><b>{fmt(st?.away_against)}</b></div>
+                          <span>L</span><b className={sRank[k].lv(st?.home)}>{fmt(st?.home)}</b><b className={sRank[k].ag(st?.home_against)}>{fmt(st?.home_against)}</b>
+                          <span>V</span><b className={sRank[k].lv(st?.away)}>{fmt(st?.away)}</b><b className={sRank[k].ag(st?.away_against)}>{fmt(st?.away_against)}</b></div>
                       ) : (
-                        <div className="m-mini m-compact"><span>L</span><b>{fmt(st?.home)}</b><span>V</span><b>{fmt(st?.away)}</b><span title="Promedio de los dos">Ø</span><b>{fmt(st?.avg)}</b></div>
+                        <div className="m-mini m-compact"><span>L</span><b className={sRank[k].lv(st?.home)}>{fmt(st?.home)}</b><span>V</span><b className={sRank[k].lv(st?.away)}>{fmt(st?.away)}</b><span title="Promedio de los dos">Ø</span><b className={sRank[k].avg(st?.avg)}>{fmt(st?.avg)}</b></div>
                       )}
                     </div>
                   );
@@ -113,8 +131,8 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                   <div key={k} className="m-block">
                     <span className="m-title">{kName[k]}</span>
                     <div className="m-mini">
-                      <span>L</span><b>{r.streaks[k]?.home ?? "—"}{r.streaks[k]?.home_max != null && <small className="m-max" title="Racha máxima en las temporadas del perfil"> (máx {r.streaks[k].home_max})</small>}</b>
-                      <span>V</span><b>{r.streaks[k]?.away ?? "—"}{r.streaks[k]?.away_max != null && <small className="m-max" title="Racha máxima en las temporadas del perfil"> (máx {r.streaks[k].away_max})</small>}</b>
+                      <span>L</span><b className={kRank[k](r.streaks[k]?.home)}>{r.streaks[k]?.home ?? "—"}{r.streaks[k]?.home_max != null && <small className="m-max" title="Racha máxima en las temporadas del perfil"> (máx {r.streaks[k].home_max})</small>}</b>
+                      <span>V</span><b className={kRank[k](r.streaks[k]?.away)}>{r.streaks[k]?.away ?? "—"}{r.streaks[k]?.away_max != null && <small className="m-max" title="Racha máxima en las temporadas del perfil"> (máx {r.streaks[k].away_max})</small>}</b>
                     </div>
                   </div>
                 ))}
