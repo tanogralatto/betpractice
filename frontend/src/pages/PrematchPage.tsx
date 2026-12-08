@@ -6,11 +6,24 @@ import FiltersDialog, { countFilters } from "../components/FiltersDialog";
 import MarketPicker from "../components/MarketPicker";
 import { SampleModal, TeamMatchesModal } from "../components/MatchModals";
 import MatchList from "../components/MatchList";
+import { ColCfg, ColSort, ColumnsSheet, CompactList, loadColCfg, orderedCols, saveColCfg, sortRows } from "../components/StatColumns";
 import Flag from "../components/Flag";
 import { WhichMatches } from "../components/EscanerCard";
 import SendDialog from "../components/SendDialog";
 import StatsExtPanel from "../components/StatsExtPanel";
 import { listTelegramFavs, TgFav } from "../data/cloud";
+
+/** true en pantallas de teléfono (la lista compacta) */
+function useIsPhone() {
+  const q = "(max-width: 900px)";
+  const [on, setOn] = useState(() => typeof matchMedia !== "undefined" && matchMedia(q).matches);
+  useEffect(() => {
+    const m = matchMedia(q); const f = () => setOn(m.matches);
+    m.addEventListener("change", f); return () => m.removeEventListener("change", f);
+  }, []);
+  return on;
+}
+const DAY = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const shift = (d: string, n: number) => {
@@ -43,6 +56,12 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
     setFiltersState(f);
     try { const all = savedFilters(); all[String(profileRef.current)] = f; localStorage.setItem(FKEY, JSON.stringify(all)); } catch { /* nada */ }
   };
+  // columnas elegidas (orden, L/V o un número, columna fija): por perfil, en este navegador
+  const [colCfg, setColCfgState] = useState<ColCfg>(() => loadColCfg(active.id));
+  const setColCfg = (c: ColCfg) => { setColCfgState(c); saveColCfg(profileRef.current, c); };
+  const [colSort, setColSort] = useState<ColSort | null>(null);
+  const [showCols, setShowCols] = useState(false);
+  const phone = useIsPhone();
   const [data, setData] = useState<PrematchResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
@@ -97,6 +116,7 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
     setStreaks(profile.fav_streaks);
     setBookmaker(profile.fav_bookmakers[0] ?? "best");
     profileRef.current = profileId;
+    setColCfgState(loadColCfg(profileId));
     setFiltersState(savedFilters()[String(profileId)] ?? {});
   }, [profileId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -137,11 +157,25 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
 
   return (
     <div className="prematch">
+      <div className="days only-cel" role="tablist" aria-label="Día">
+        {[-1, 0, 1, 2, 3].map((n) => {
+          const d = shift(today(), n);
+          const label = n === 0 ? "Hoy" : n === 1 ? "Mañana" : DAY[new Date(`${d}T12:00:00`).getDay()];
+          return (
+            <button key={n} role="tab" aria-selected={date === d} className={date === d ? "on" : ""} onClick={() => setDate(d)}>
+              {label}<small>{d.slice(8)}/{d.slice(5, 7)}</small>
+            </button>
+          );
+        })}
+        <label className={`days-cal ${[-1, 0, 1, 2, 3].some((n) => shift(today(), n) === date) ? "" : "on"}`} title="Otro día" aria-label="Elegir otro día">📅
+          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        </label>
+      </div>
       <div className="datebar">
-        <button onClick={() => setDate(shift(date, -1))}>◀</button>
-        <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-        <button onClick={() => setDate(shift(date, 1))}>▶</button>
-        <button className={date === today() ? "on" : ""} onClick={() => setDate(today())}>Hoy</button>
+        <button className="hide-cel" onClick={() => setDate(shift(date, -1))}>◀</button>
+        <input className="hide-cel" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        <button className="hide-cel" onClick={() => setDate(shift(date, 1))}>▶</button>
+        <button className={`hide-cel ${date === today() ? "on" : ""}`} onClick={() => setDate(today())}>Hoy</button>
         {data?.mode === "api" && (
           <button title="Volver a pedir partidos y cuotas del día" disabled={refreshing}
             onClick={async () => { setArmed(true); setRefreshing(true); try { await api.refresh(date); } finally { setRefreshing(false); setTick((x) => x + 1); } }}>
@@ -222,9 +256,12 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
       <div className="which-top"><WhichMatches /></div>
 
       <div className="layout">
-        <button className="mobile-only block" onClick={() => setPanelOpen(!panelOpen)}>
-          {panelOpen ? "▴ Ocultar opciones" : "⚙ Opciones: mercados, filtros, perfil…"}
-        </button>
+        <div className="pills only-cel">
+          <button className={panelOpen ? "on" : ""} onClick={() => setPanelOpen(!panelOpen)}>⚙ Opciones {panelOpen ? "▴" : "▾"}</button>
+          <button onClick={() => setShowFilters(true)}>Filtros{nFilters > 0 && <span className="badge">{nFilters}</span>}</button>
+          <button onClick={() => setShowCols(true)}>▦ Columnas</button>
+          {colSort && <button className="on" onClick={() => setColSort(null)} title="Volver al orden de antes">Orden ✕</button>}
+        </div>
         <aside className={`sidebar ${panelOpen ? "open" : ""}`}>
           <Section title="Ligas" open={false}><LeagueTree tree={tree} value={leagues} onChange={pickLeagues} /></Section>
           <Section title={`Mercados (${markets.length})`}>
@@ -372,11 +409,22 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
               <div className="small">O elegí tus ligas favoritas en <b>Perfil → Favoritos · Ligas</b> y tocá el chip <b>★ Favoritos</b>.</div>
             </div>
           )}
-          <MatchList rows={data?.rows ?? []} markets={markets} stats={data?.stats ?? stats} streaks={data?.streaks ?? streaks} catalog={catalog}
-            isFav={(id) => favs.has(id) || vips.has(id) || tg.has(String(id))} onFav={(r) => setSendRow(r)}
-            onTeams={setTeamsRow} onSample={setSampleRow}
-            profileId={profileId} onAnalyzed={() => { setArmed(true); setTick((x) => x + 1); }}
-            empty={data ? "No hay partidos que cumplan los filtros para esta fecha." : ""} />
+          {(() => {
+            const sh = data?.stats ?? stats, sk = data?.streaks ?? streaks;
+            const cols = orderedCols(sh, sk, catalog, colCfg.order);
+            const rows = sortRows(data?.rows ?? [], colSort, colCfg.right, markets[0], cols);
+            const isFav = (id: number) => favs.has(id) || vips.has(id) || tg.has(String(id));
+            const onAnalyzed = () => { setArmed(true); setTick((x) => x + 1); };
+            const empty = data ? "No hay partidos que cumplan los filtros para esta fecha." : "";
+            return phone
+              ? <CompactList rows={rows} cols={cols} cfg={colCfg} sort={colSort} onSort={setColSort} markets={markets} catalog={catalog}
+                  grouped={!colSort && (sort === "time" || sort === "league")}
+                  isFav={isFav} onFav={(r) => setSendRow(r)} onTeams={setTeamsRow} onSample={setSampleRow}
+                  profileId={profileId} onAnalyzed={onAnalyzed} empty={empty} />
+              : <MatchList rows={rows} markets={markets} stats={sh} streaks={sk} catalog={catalog}
+                  isFav={isFav} onFav={(r) => setSendRow(r)} onTeams={setTeamsRow} onSample={setSampleRow}
+                  profileId={profileId} onAnalyzed={onAnalyzed} sort={colSort} onSort={setColSort} empty={empty} />;
+          })()}
         </main>
       </div>
 
@@ -386,6 +434,13 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
           onToggleFav={() => { setFavs(api.toggleFavorite(sendRow, markets[0], profile.id)); onFavCount(api.favoriteIds().size); }}
           onToggleVip={(on) => setVips(api.setVip(sendRow, on, markets[0], profile.id))}
           onDone={() => setTgTick((x) => x + 1)} onClose={() => setSendRow(null)} />
+      )}
+      {showCols && (
+        <ColumnsSheet catalog={catalog} stats={stats} streaks={streaks} cfg={colCfg}
+          shownStats={data?.stats ?? stats} shownStreaks={data?.streaks ?? streaks}
+          onChange={(st, sk, c) => { setStats(st); setStreaks(sk); setColCfg(c); }}
+          onSaveProfile={async () => { await api.saveProfile(profileId, { fav_stats: stats, fav_streaks: streaks }); }}
+          onClose={() => setShowCols(false)} />
       )}
       {showFilters && (
         <FiltersDialog catalog={catalog} markets={markets} stats={stats} streaks={streaks} value={filters}
