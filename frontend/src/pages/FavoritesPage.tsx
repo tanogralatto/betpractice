@@ -75,7 +75,8 @@ export default function FavoritesPage({ catalog, onCount, list = "fav" }: { cata
     }
     refresh();
   };
-  const profiles = useMemo(() => (data ? [...new Set(Object.values(data.saved).map((x) => x.profile ?? "Sin perfil"))].sort() : []), [data]);
+  // chips de perfil: solo los de partidos por jugarse (los ya jugados se ven en el historial)
+  const profiles = useMemo(() => (data ? [...new Set(Object.values(data.saved).filter((x) => !x.result).map((x) => x.profile ?? "Sin perfil"))].sort() : []), [data]);
   const inProf = (x?: FavSnap) => !prof || (x?.profile ?? "Sin perfil") === prof;
   const rows = useMemo(() => (data ? data.rows.filter((r) => inProf(data.saved[r.id])) : []), [data, prof]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useMemo(() => (data ? data.history.filter((x) => inProf(x)) : []), [data, prof]); // eslint-disable-line react-hooks/exhaustive-deps
