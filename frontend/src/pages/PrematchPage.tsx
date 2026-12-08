@@ -137,6 +137,8 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
   const bkName = (k: string | null) => catalog.bookmakers.find((b) => b.key === k)?.name ?? "";
   const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
   const nFilters = countFilters(filters);
+  // ★ Favoritos marcado: sus países no se repiten como chips (ya entran por las favoritas)
+  const favOn = !!profile.fav_leagues.length && sameSet(leagues, profile.fav_leagues);
   // países elegidos: todos sus torneos están en la selección (se pueden elegir varios)
   const countryOn = (ids: number[]) => leagues.length > 0 && ids.every((id) => leagues.includes(id));
   const selectedCountries = data?.countries.filter((c) => countryOn(c.league_ids)) ?? [];
@@ -185,10 +187,10 @@ export default function PrematchPage({ catalog, leagues: tree, profiles, openSet
         <div className="chips">
           <span className={`chip ${!leagues.length ? "on" : ""}`} onClick={() => setLeagues([])}
             title="Ver todos los partidos del día (no baja datos: elegí países para calcular)">Todos <b>{data?.total ?? 0}</b></span>
-          <span className={`chip ${profile.fav_leagues.length && sameSet(leagues, profile.fav_leagues) ? "on" : ""}`}
+          <span className={`chip ${favOn ? "on" : ""}`}
             onClick={() => pickLeagues(profile.fav_leagues)}>★ Favoritos <b>{data?.favorites_count ?? 0}</b></span>
           {/* con la lista plegada se ven igual los países elegidos */}
-          {!countriesOpen && selectedCountries.map((c) => (
+          {!countriesOpen && !favOn && selectedCountries.map((c) => (
             <span key={c.country} className="chip on" onClick={() => toggleCountry(c.league_ids)} title="Quitar este país">
               <Flag flag={c.flag} /> {c.country} <b>{c.count}</b> ✕
             </span>
