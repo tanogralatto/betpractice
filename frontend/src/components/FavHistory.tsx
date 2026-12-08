@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
-import type { FavList, FavSnap } from "../engine/local";
+import { noLiveOdds, type FavList, type FavSnap } from "../engine/local";
 import { Tabs } from "./common";
 
 /* Historial de Favoritos como panel: cada favorito cuenta como una apuesta de monto fijo (en U),
@@ -9,13 +9,13 @@ import { Tabs } from "./common";
    - llegó la alerta y no hubo gol → perdida: − monto
    - no llegó la alerta → no apostado (no suma ni resta) */
 
-export type BetStatus = "won" | "lost" | "push" | "pending" | "noalert" | "nofollow" | "nodata";
+export type BetStatus = "won" | "lost" | "push" | "pending" | "noalert" | "nolive" | "nofollow" | "nodata";
 const followed = (f: FavSnap) => f.tg_follow === "created" || f.tg_follow === "exists";
 
 export function betStatus(f: FavSnap, list: FavList): BetStatus {
   if (!f.result) return "pending";
   if (!f.tg) return "nodata";
-  if (!f.tg.found) return list === "fav" && !followed(f) ? "nofollow" : "noalert";
+  if (!f.tg.found) return list === "fav" && !followed(f) ? "nofollow" : noLiveOdds(f) ? "nolive" : "noalert";
   const r = f.tg.result;
   return r === "won" || r === "lost" || r === "push" ? r : "pending";
 }
@@ -53,11 +53,12 @@ type Chart = "acc" | "day" | "month";
 type Filter = "all" | "won" | "lost" | "noalert" | "pending";
 
 const STATUS_LABEL: Record<BetStatus, string> = {
-  won: "Ganada", lost: "Perdida", push: "Devuelta", pending: "Pendiente", noalert: "Sin alerta", nofollow: "Sin seguimiento", nodata: "Sin datos",
+  won: "Ganada", lost: "Perdida", push: "Devuelta", pending: "Pendiente", noalert: "Sin alerta", nolive: "Sin cuota en vivo", nofollow: "Sin seguimiento", nodata: "Sin datos",
 };
-const STATUS_CLS: Record<BetStatus, string> = { won: "w", lost: "l", push: "x", pending: "p", noalert: "x", nofollow: "x", nodata: "x" };
+const STATUS_CLS: Record<BetStatus, string> = { won: "w", lost: "l", push: "x", pending: "p", noalert: "x", nolive: "nl", nofollow: "x", nodata: "x" };
 const STATUS_TIP: Partial<Record<BetStatus, string>> = {
   noalert: "El programa de alertas lo siguió y la cuota en vivo no llegó al mínimo: no se apostó (no suma ni resta)",
+  nolive: "El 1T terminó 0-0 y no llegó la alerta: la cuota tuvo que pasar 1,50, así que casi seguro API-Football no daba la cuota en vivo (o falló el programa de alertas). No suma ni resta",
   nofollow: "El programa de alertas no seguía este partido (no se mandó a Telegram): no suma ni resta",
   nodata: "Sin datos de alertas (otro mercado, datos de prueba o tu cuenta no puede leer las alertas): no suma ni resta",
   pending: "Todavía no terminó o falta el resultado de la alerta",
@@ -194,7 +195,8 @@ export default function FavHistory({ items, upcoming, list, strategy, onStrategy
   const s = stats(xs, list, stakeU);
   const total = stats(items.filter(mine), list, stakeU); // para el saldo: todo el historial
   const pending = upcoming.filter(mine).length + xs.filter((x) => betStatus(x, list) === "pending").length;
-  const noBet = xs.filter((x) => ["noalert", "nofollow", "nodata"].includes(betStatus(x, list)));
+  const noLive = xs.filter((x) => betStatus(x, list) === "nolive").length;
+  const noBet = xs.filter((x) => ["noalert", "nolive", "nofollow", "nodata"].includes(betStatus(x, list)));
 
   // rachas (en orden de partido)
   const seq = xs.filter((x) => ["won", "lost"].includes(betStatus(x, list))).sort((a, b) => (a.kickoff < b.kickoff ? -1 : 1)).map((x) => betStatus(x, list) === "won");
@@ -208,7 +210,7 @@ export default function FavHistory({ items, upcoming, list, strategy, onStrategy
   const shown = xs
     .filter((x) => {
       const st = betStatus(x, list);
-      return filter === "all" || (filter === "noalert" ? ["noalert", "nofollow", "nodata"].includes(st) : st === filter);
+      return filter === "all" || (filter === "noalert" ? ["noalert", "nolive", "nofollow", "nodata"].includes(st) : st === filter);
     })
     .sort((a, b) => (a.kickoff < b.kickoff ? 1 : -1));
   const periodLabel = period === "all" ? "en todo el historial" : period === "month" ? "en este mes" : `en los últimos ${period} días`;
@@ -252,7 +254,7 @@ export default function FavHistory({ items, upcoming, list, strategy, onStrategy
         <div className="hd-kpi"><div className="h"><span className="ic" style={{ background: "#2b230c" }}>💼</span>Saldo</div>
           <div className="v">{fmtMoney(cfg.bank + total.units * cfg.unit)}</div><div className="s">bank + beneficio de todo el historial</div></div>
         <div className="hd-kpi"><div className="h"><span className="ic" style={{ background: "#2a1d40" }}>⏳</span>Sin alerta</div>
-          <div className="v muted">{noBet.length}</div><div className="s">no apostados (no suman ni restan)</div></div>
+          <div className="v muted">{noBet.length}</div><div className="s">no apostados (no suman ni restan){noLive ? <><br /><span className="hd-nl">{noLive} sin cuota en vivo</span></> : null}</div></div>
       </div>
 
       <div className="hd-grid">

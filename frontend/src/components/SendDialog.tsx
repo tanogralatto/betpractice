@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Row } from "../api";
+import { api, type Row } from "../api";
 import { cloud, sendToTelegram, TG_DEST_NAME, TgDest, TgFav } from "../data/cloud";
 import { Modal } from "./common";
 
@@ -26,6 +26,10 @@ export default function SendDialog({ row, marketKey, marketName, profileName, in
   const [vip, setVip] = useState<TgDest[]>(isNew ? (canTg ? last?.vip ?? [] : []) : curVip);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const noTgReason = !cloud.user ? "no entraste con Google (Ajustes → Entrar con Google)."
+    : row.status !== "NS" ? "el partido ya empezó."
+    : "las alertas son solo para Over 0.5 1T (elegilo como mercado principal en las opciones).";
+  const gaps = api.liveOddsGaps(row.league.name, row.league.country);
   const offer = [...VIP_OFFER, ...curVip.filter((d) => !VIP_OFFER.includes(d))];
   const flip = (d: TgDest) => setVip((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]));
 
@@ -64,17 +68,25 @@ export default function SendDialog({ row, marketKey, marketName, profileName, in
           <label key={d} className={`switch ${canTg ? "" : "disabled"}`}><input type="checkbox" disabled={!canTg} checked={vip.includes(d)} onChange={() => flip(d)} /> <b>{TG_DEST_NAME[d]}</b>
             <span className="muted small"> (Favoritos VIP)</span></label>
         ))}
-        {!canTg && (
-          <div className="muted small">
-            Telegram: {!cloud.user ? "entrá con Google para mandar alertas." : row.status !== "NS" ? "el partido ya empezó." : "solo para Over 0.5 1T (elegilo como mercado principal)."}
-          </div>
-        )}
       </div>
+      {!canTg && (fav || inFav) && (
+        <div className="error" role="alert">
+          <b>⚠ Este partido NO va a tener alerta de Telegram</b>: {noTgReason}
+          <br /><span className="small">Si lo guardás igual, en el historial va a quedar como «sin alerta» y no cuenta como apuesta.</span>
+        </div>
+      )}
+      {!canTg && !fav && !inFav && <div className="muted small">Telegram: {noTgReason}</div>}
+      {canTg && (fav || vip.length > 0) && gaps.gaps > 0 && (
+        <div className="notice">
+          ⚠ En esta liga, en <b>{gaps.gaps} de {gaps.n}</b> favoritos anteriores no llegó la alerta aunque el 1T terminó 0-0.
+          Probablemente API-Football no da la cuota en vivo de esta liga, y sin cuota no hay alerta.
+        </div>
+      )}
       {tg && !fav && !vip.length && canTg && <p className="muted small">Sin ningún grupo se quita del seguimiento de Telegram.</p>}
       {err && <div className="error">{err}</div>}
       <div className="row-end">
         <button className="ghost" onClick={onClose}>Cancelar</button>
-        <button className="primary" disabled={busy} onClick={save}>{busy ? "Guardando…" : "Guardar"}</button>
+        <button className="primary" disabled={busy} onClick={save}>{busy ? "Guardando…" : !canTg && fav && !inFav ? "Guardar sin alerta" : "Guardar"}</button>
       </div>
     </Modal>
   );

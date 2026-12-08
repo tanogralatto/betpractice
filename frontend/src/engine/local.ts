@@ -700,6 +700,19 @@ async function checkTelegram(f: Record<string, FavSnap>, l: FavList = "fav"): Pr
     tgChecking = false;
   }
 }
+/** ¿Se vio la cuota en vivo? Si el 1T terminó 0-0 y no llegó la alerta, la cuota tuvo que pasar 1,50:
+ *  casi seguro API-Football no daba la cuota en vivo de ese partido (o falló el programa de alertas). */
+export const noLiveOdds = (x: FavSnap) => !!x.tg && !x.tg.found && x.result?.ht[0] === 0 && x.result.ht[1] === 0;
+/** En una liga: cuántos favoritos terminados se cruzaron con las alertas y en cuántos no se vio la cuota en vivo. */
+function liveOddsGaps(league: string, country: string): { n: number; gaps: number } {
+  let n = 0, gaps = 0;
+  for (const l of ["fav", "vip"] as FavList[])
+    for (const x of Object.values(favMap(l))) {
+      if (!x.result || !x.tg || x.league !== league || (x.country && country && x.country !== country)) continue;
+      n++; if (noLiveOdds(x)) gaps++;
+    }
+  return { n, gaps };
+}
 export const telegramAvailable = () => repo.mode === "api" && !!cloud.user;
 
 export interface FavoritesResponse {
@@ -1002,6 +1015,7 @@ export const localApi = {
   setBet,
   favorites,
   telegramAvailable,
+  liveOddsGaps,
   odds,
   presets: () => ok([...loadStore().presets].sort((a, b) => a.name.localeCompare(b.name))),
   savePreset: (name: string, config: PresetConfig) => {
