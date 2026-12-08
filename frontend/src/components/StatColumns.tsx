@@ -42,11 +42,6 @@ export const tinyName = (n: string) => n
   .replace(/^HT Over /, "1T +").replace(/^HT Under /, "1T −").replace(/^Over /, "+").replace(/^Under /, "−")
   .replace("Ambos marcan", "Ambos").replace("Valla invicta", "Invicta").replace("Gana sin recibir", "G. s/rec.");
 
-/** HT Under: el equipo llega con su racha igual a la máxima de las temporadas del perfil (y de al menos 1) */
-export const atMax = (key: string, cur: number | null | undefined, max: number | null | undefined) =>
-  key.startsWith("ht_under_") && cur != null && max != null && cur >= 1 && cur >= max;
-export const MAX_TIP = "🔥 Llega en su racha máxima";
-
 const mean = (a: number | null | undefined, b: number | null | undefined) =>
   a == null && b == null ? null : a == null ? b! : b == null ? a : (a + b) / 2;
 
@@ -173,14 +168,9 @@ export function CompactList({ rows, cols, cfg, sort, onSort, markets, catalog, g
                   {show.map((c) => {
                     const v = cellVals(r, c), rk = rank[c.id];
                     if (r.pending) return <span key={c.id} className="cl-v muted">…</span>;
-                    const k = c.kind === "streak" ? r.streaks[c.key] : undefined;
-                    const mh = !!k && atMax(c.key, k.home, k.home_max), ma = !!k && atMax(c.key, k.away, k.away_max);
-                    const cell = (val: number | null, cls: string, hot: boolean, who: string) => (
-                      <b className={`${cls} ${hot ? "at-max" : ""}`} title={hot ? `${MAX_TIP} (${who})` : undefined}>{hot && <i aria-hidden="true">🔥</i>}{fmtN(val, c)}</b>
-                    );
                     return cfg.mode[c.id] === "avg"
-                      ? <span key={c.id} className="cl-v one">{cell(v.avg, rk(v.avg), mh || ma, mh && ma ? "los dos" : mh ? "local" : "visitante")}</span>
-                      : <span key={c.id} className="cl-v">{cell(v.home, rk(v.home), mh, "local")}{cell(v.away, rk(v.away), ma, "visitante")}</span>;
+                      ? <span key={c.id} className="cl-v one"><b className={rk(v.avg)}>{fmtN(v.avg, c)}</b></span>
+                      : <span key={c.id} className="cl-v"><b className={rk(v.home)}>{fmtN(v.home, c)}</b><b className={rk(v.away)}>{fmtN(v.away, c)}</b></span>;
                   })}
                   <span className="cl-v one cl-right">
                     <b className={cfg.right === "crit" ? (r.criteria?.weak ? "h0" : r.criteria ? critBand(r.criteria.avg) : "") : rRank(rv)}>{fmtR(rv, cfg.right)}</b>

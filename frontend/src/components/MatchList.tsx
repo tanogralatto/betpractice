@@ -2,7 +2,7 @@ import { ReactNode, useState } from "react";
 import type { Catalog, Row } from "../api";
 import Flag from "./Flag";
 import EscanerCardModal, { critBand } from "./EscanerCard";
-import { atMax, ColSort, MAX_TIP, nextSort, ranker } from "./StatColumns";
+import { ColSort, nextSort, ranker } from "./StatColumns";
 
 const fmt = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? "—" : v.toFixed(d));
 
@@ -131,8 +131,8 @@ export default function MatchList({ rows, markets, stats, streaks, catalog, isFa
                   <div key={k} className="m-block">
                     <span className="m-title">{kName[k]}</span>
                     <div className="m-mini">
-                      <span>L</span><b className={`${kRank[k](r.streaks[k]?.home)} ${atMax(k, r.streaks[k]?.home, r.streaks[k]?.home_max) ? "at-max" : ""}`} title={atMax(k, r.streaks[k]?.home, r.streaks[k]?.home_max) ? MAX_TIP : undefined}>{atMax(k, r.streaks[k]?.home, r.streaks[k]?.home_max) && <i aria-hidden="true">🔥</i>}{r.streaks[k]?.home ?? "—"}{r.streaks[k]?.home_max != null && <small className="m-max" title="Racha máxima en las temporadas del perfil"> (máx {r.streaks[k].home_max})</small>}</b>
-                      <span>V</span><b className={`${kRank[k](r.streaks[k]?.away)} ${atMax(k, r.streaks[k]?.away, r.streaks[k]?.away_max) ? "at-max" : ""}`} title={atMax(k, r.streaks[k]?.away, r.streaks[k]?.away_max) ? MAX_TIP : undefined}>{atMax(k, r.streaks[k]?.away, r.streaks[k]?.away_max) && <i aria-hidden="true">🔥</i>}{r.streaks[k]?.away ?? "—"}{r.streaks[k]?.away_max != null && <small className="m-max" title="Racha máxima en las temporadas del perfil"> (máx {r.streaks[k].away_max})</small>}</b>
+                      <span>L</span><b className={kRank[k](r.streaks[k]?.home)}>{r.streaks[k]?.home ?? "—"}{r.streaks[k]?.home_max != null && <small className="m-max" title="Racha máxima en las temporadas del perfil"> (máx {r.streaks[k].home_max})</small>}</b>
+                      <span>V</span><b className={kRank[k](r.streaks[k]?.away)}>{r.streaks[k]?.away ?? "—"}{r.streaks[k]?.away_max != null && <small className="m-max" title="Racha máxima en las temporadas del perfil"> (máx {r.streaks[k].away_max})</small>}</b>
                     </div>
                   </div>
                 ))}
