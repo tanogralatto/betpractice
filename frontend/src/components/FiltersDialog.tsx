@@ -73,6 +73,19 @@ export default function FiltersDialog({ catalog, markets, stats, streaks, value,
             <RangeInput label="Racha local" step={1} value={get("streaks", k, "home")} onChange={(r) => set("streaks", k, "home", r)} />
             <RangeInput label="Racha visitante" step={1} value={get("streaks", k, "away")} onChange={(r) => set("streaks", k, "away", r)} />
             <RangeInput label="Cualquiera de los dos" step={1} value={get("streaks", k, "any")} onChange={(r) => set("streaks", k, "any", r)} />
+            <div className="at-max-f" role="radiogroup" aria-label={`Llega a su racha máxima: ${name(catalog.streaks, k)}`}>
+              <span className="range-label" title="La racha actual es igual a la más larga que tuvo en las temporadas del perfil (y es de al menos 1)">Llega a su racha máxima</span>
+              {([["", "No filtrar"], ["home", "Local"], ["away", "Visitante"], ["any", "Cualquiera de los dos"]] as const).map(([v, label]) => (
+                <label key={v}>
+                  <input type="radio" name={`atmax-${k}`} checked={(f.streaks?.[k]?.at_max ?? "") === v}
+                    onChange={() => setF((prev) => {
+                      const cur = { ...(prev.streaks?.[k] ?? {}) };
+                      if (v) cur.at_max = v; else delete cur.at_max;
+                      return { ...prev, streaks: { ...(prev.streaks ?? {}), [k]: cur } };
+                    })} /> {label}
+                </label>
+              ))}
+            </div>
           </fieldset>
         )) : <p className="muted">Elegí rachas en el panel izquierdo.</p>)}
         {tab === "criteria" && (

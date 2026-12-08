@@ -565,3 +565,5 @@ button.chip { font: inherit; color: var(--text); }
 .cl-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; }
 .cl-actions button { padding: 7px 4px; font-size: 12.5px; }
 .cl-actions button.on { color: var(--main); border-color: var(--main); }
+.at-max-f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0 2px; }
+.at-max-f label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }

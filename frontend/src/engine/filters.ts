@@ -11,6 +11,8 @@ export function inRange(value: number | null | undefined, rng?: Range | null): b
   return true;
 }
 
+export const atMax = (cur?: number | null, max?: number | null) => cur != null && max != null && cur >= 1 && cur >= max;
+
 export function rowPasses(row: Row, f?: Filters | null): boolean {
   if (!f) return true;
   for (const [k, x] of Object.entries(f.markets ?? {})) {
@@ -29,6 +31,11 @@ export function rowPasses(row: Row, f?: Filters | null): boolean {
     if (!inRange(c?.home, x.home) || !inRange(c?.away, x.away)) return false;
     // "Cualquiera": pasa si el local O el visitante cae en el rango
     if (!inRange(c?.home, x.any) && !inRange(c?.away, x.any)) return false;
+    // llega en su racha máxima: la actual igual a la máxima (la máxima incluye la actual, no se puede superar)
+    if (x.at_max) {
+      const h = atMax(c?.home, c?.home_max), a = atMax(c?.away, c?.away_max);
+      if (x.at_max === "home" ? !h : x.at_max === "away" ? !a : !(h || a)) return false;
+    }
   }
   if (f.criteria) {
     const c = row.criteria;
@@ -47,7 +54,7 @@ export function countFilters(f?: Filters | null): number {
   let n = 0;
   const has = (r?: Range | null) => !!r && ((r[0] !== null && r[0] !== undefined) || (r[1] !== null && r[1] !== undefined));
   for (const sec of ["markets", "stats", "streaks"] as const)
-    for (const v of Object.values((f as any)[sec] || {})) for (const r of Object.values(v as any)) if (has(r as Range)) n++;
+    for (const v of Object.values((f as any)[sec] || {})) for (const r of Object.values(v as any)) if (Array.isArray(r) ? has(r as Range) : !!r) n++;
   for (const r of Object.values(f.misc || {})) if (has(r as Range)) n++;
   if (f.criteria?.pass) n++;
   if (has(f.criteria?.avg)) n++;

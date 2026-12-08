@@ -74,7 +74,9 @@ export interface EscanerCard { criteria: CriteriaRow | null; home: TeamCard; awa
 export interface Filters {
   markets?: Record<string, { real?: Range; book?: Range; value?: Range }>;
   stats?: Record<string, { avg?: Range; home?: Range; away?: Range; n?: Range; home_against?: Range; away_against?: Range }>;
-  streaks?: Record<string, { home?: Range; away?: Range; any?: Range }>;
+  streaks?: Record<string, { home?: Range; away?: Range; any?: Range;
+    /** llega en su racha máxima (actual = máxima de las temporadas del perfil, y de al menos 1) */
+    at_max?: "home" | "away" | "any" }>;
   misc?: { ppg_home?: Range; ppg_away?: Range; sample_n?: Range };
   /** criterios del perfil: pass = cumple todos; avg = promedio descriptivo %; min = criterio más bajo % */
   criteria?: { pass?: boolean; avg?: Range; min?: Range };
