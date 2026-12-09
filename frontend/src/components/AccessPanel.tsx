@@ -19,6 +19,7 @@ export function lastLogin(ms?: number, now = Date.now()): string {
 export default function AccessPanel() {
   const [users, setUsers] = useState<AccessUser[] | null>(null);
   const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
   const [showOthers, setShowOthers] = useState(false);
   useEffect(() => {
     let off: (() => void) | undefined;
@@ -26,7 +27,9 @@ export default function AccessPanel() {
     return () => off?.();
   }, []);
   const toggle = async (u: AccessUser, on: boolean) => {
-    try { await setUserAccess(u.uid, on); } catch (e: any) { setErr(e.message); }
+    setNote("");
+    try { setNote(`${u.email || u.nombre}: ${on ? "habilitado" : "acceso quitado"} en betpractice · ${await setUserAccess(u, on)}`); }
+    catch (e: any) { setErr(e.message); }
   };
   const asked = (users ?? []).filter((u) => u.solicita === "cuotasreales" && u.cuotasreales === undefined);
   const enabled = (users ?? []).filter((u) => u.cuotasreales === true);
@@ -46,9 +49,11 @@ export default function AccessPanel() {
       <p className="muted small">
         Entran solo vos y las personas <b>habilitadas</b>. A las demás (y a quien le quites el acceso) les aparece «Estamos en mantenimiento»
         y no pueden entrar. Para que alguien nuevo pida acceso: abre la app, toca 5 veces el ícono 🛠️, entra con Google y toca «Pedir acceso».
-        Habilitarla acá <b>no</b> le da acceso a tu otra app.
+        Quitar el acceso acá también lo bloquea en el Escáner y en Fútbol Data Lab (si lo saca mientras está adentro, lo echa).
+        «Habilitar» se lo devuelve en esas apps solo si se lo habías quitado desde acá: a alguien nuevo no le da acceso a las otras.
       </p>
       {err && <div className="error">{err}</div>}
+      {note && <div className="notice small" role="status">{note}</div>}
       {!users && !err && <p className="muted">Cargando…</p>}
       {users && (
         <>
