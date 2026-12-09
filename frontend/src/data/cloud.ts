@@ -256,9 +256,39 @@ export async function watchAccessList(fn: (users: AccessUser[]) => void, onErr: 
   }, (e) => onErr(e.message));
 }
 
-export async function setUserAccess(uid: string, on: boolean): Promise<void> {
+/** Servidor de Fútbol Data Lab: bloquear acá también lo bloquea allá (y habilitar lo devuelve si se quitó así). */
+const FDL_ACCESS_URL = "https://replica-futbol-sync.tanogralatto.workers.dev/betpractice-access";
+
+/**
+ * Quitar acceso / habilitar. Va junto en las tres apps:
+ *  - betpractice: campo «cuotasreales».
+ *  - Escáner (misma lista): «estado» = bloqueado; al habilitar vuelve a «aprobado» solo si estaba bloqueado
+ *    (a quien nunca se aprobó en el Escáner no se le da acceso).
+ *  - Fútbol Data Lab: lo saca de su lista; al habilitar lo vuelve a poner solo si lo había sacado betpractice.
+ * Devuelve un resumen de lo que pasó en las otras apps.
+ */
+export async function setUserAccess(u: AccessUser, on: boolean): Promise<string> {
   const { db, F } = await load();
-  await F.updateDoc(F.doc(db, "acceso_tanoapp", uid), { cuotasreales: on, cuotasDecidido: F.serverTimestamp() });
+  const ref = F.doc(db, "acceso_tanoapp", u.uid);
+  const upd: Record<string, any> = { cuotasreales: on, cuotasDecidido: F.serverTimestamp() };
+  const esc = !on ? "bloqueado" : u.estado === "bloqueado" ? "aprobado" : null;
+  if (esc) { upd.estado = esc; upd.decididoEn = F.serverTimestamp(); }
+  await F.updateDoc(ref, upd);
+  const notes = [`Escáner: ${esc === "bloqueado" ? "bloqueado" : esc === "aprobado" ? "habilitado de nuevo" : "sin cambios (no estaba bloqueado)"}`];
+  if (!u.email) return [...notes, "Fútbol Data Lab: sin correo, no se tocó"].join(" · ");
+  try {
+    const token = await cloud.user!.getIdToken();
+    const res = await fetch(FDL_ACCESS_URL, {
+      method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ action: on ? "unblock" : "block", email: u.email }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error ?? `error ${res.status}`);
+    notes.push(`Fútbol Data Lab: ${j.changed ? (on ? "habilitado de nuevo" : "bloqueado") : `sin cambios (${j.reason ?? "nada que hacer"})`}`);
+  } catch (e: any) {
+    notes.push(`Fútbol Data Lab: NO se pudo (${e?.message ?? e}). Hacelo a mano en su pantalla Accesos.`);
+  }
+  return notes.join(" · ");
 }
 
 // --- Alertas de Telegram (solo lectura) ------------------------------------------------------
