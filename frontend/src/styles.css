@@ -567,3 +567,19 @@ button.chip { font: inherit; color: var(--text); }
 .cl-actions button.on { color: var(--main); border-color: var(--main); }
 .at-max-f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0 2px; }
 .at-max-f label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+
+/* ---- En vivo ---- */
+.live-cfg { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; padding-top: 12px; }
+.live-cfg fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 10px; margin: 0; min-width: 0; }
+.live-cfg legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
+.live-field { display: grid; grid-template-columns: 1fr 112px; align-items: center; gap: 2px 8px; margin: 6px 0; font-size: 13px; }
+.live-field input, .live-field select { width: 100%; min-width: 0; box-sizing: border-box; }
+.live-field small { grid-column: 1 / -1; }
+.live-field.live-check { grid-template-columns: auto 1fr; }
+.live-actions { margin: 10px 0; }
+.live-grid td.live-match { white-space: normal; min-width: 180px; overflow-wrap: anywhere; }
+.live-grid tr.live-hit { background: #11301b; }
+.live-grid tr.live-hit:hover { background: #163d23; }
+.live-others { margin-top: 10px; }
+.live-others ul { margin: 6px 0; padding-left: 18px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

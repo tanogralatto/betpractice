@@ -91,6 +91,9 @@ async function get(path: string, params: Record<string, string | number> = {}): 
   });
 }
 
+/** Consulta suelta para la pestaña En vivo (cuenta en el contador como las demás). */
+export const liveGet = (path: string, params: Record<string, string | number>) => get(path, params);
+
 async function getAll(path: string, params: Record<string, string | number>): Promise<any[]> {
   const first = await get(path, params);
   const out = [...(first.response ?? [])];

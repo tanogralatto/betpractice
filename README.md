@@ -8,6 +8,18 @@ anteriores, pensada sobre todo para el mercado **Over 0.5 goles en el 1er tiempo
 - **Pre partido**: los partidos del día con cuota real, cuota de la casa y valor
   (verde = conviene, rojo = no), estadísticas, rachas y filtros.
 
+## 🔴 En vivo (en prueba)
+
+Pestaña que muestra los partidos que van **0-0 en el 1er tiempo** con su **xG**, tiros al arco y corners,
+y resalta los que pasan tu umbral (con sonido). Todo se puede cambiar y queda guardado en el navegador:
+ventana de minutos, umbral (xG total, tiros al arco, corners; vacío = no se usa; «cualquiera» o «todas»),
+ligas (todas, las favoritas del perfil o elegidas a mano), cada cuánto se actualiza y cuándo se apaga sola.
+
+Consultas: **no baja nada al abrirla**. Cada actualización gasta 1 consulta (`/fixtures?live=all`) + 1 cada
+20 partidos con estadísticas (`/fixtures?ids=…`, que trae `expected_goals`). El automático se pausa con la
+pestaña del navegador en segundo plano o al salir de En vivo, y se apaga solo a los minutos elegidos. Algunas
+ligas no tienen xG en API-Football: ahí se ve «—» y cuentan los tiros al arco y los corners.
+
 ## Cómo se usa (sin instalar nada)
 
 Es una página web, como tus otras apps: **https://tanogralatto.github.io/betpractice/**
