@@ -17,6 +17,8 @@ export interface LiveMatch {
 export interface LiveStats {
   hxg: number | null; axg: number | null;
   hsot: number | null; asot: number | null;
+  /** tiros desde dentro del área */
+  hbox: number | null; abox: number | null;
   hs: number | null; as: number | null;
   hc: number | null; ac: number | null;
 }
@@ -27,6 +29,7 @@ export interface LiveCfg {
   /** null = condición apagada */
   xgMin: number | null;
   sotMin: number | null;
+  boxMin: number | null;
   cornersMin: number | null;
   /** any = alcanza con una condición; all = tienen que cumplirse todas las prendidas */
   join: "any" | "all";
@@ -43,7 +46,7 @@ export interface LiveCfg {
 
 const CFG_KEY = "cr:envivo";
 export const DEFAULT_CFG: LiveCfg = {
-  minFrom: 10, minTo: 40, xgMin: 0.8, sotMin: 4, cornersMin: null, join: "any",
+  minFrom: 10, minTo: 40, xgMin: 0.8, sotMin: 4, boxMin: null, cornersMin: null, join: "any",
   leagues: "all", custom: [], every: 120, stopAfter: 30, maxStats: 20, sound: true,
 };
 export const loadCfg = (): LiveCfg => ({ ...DEFAULT_CFG, ...LS.get<Partial<LiveCfg>>(CFG_KEY, {}) });
@@ -80,6 +83,7 @@ export async function liveStats(ids: number[]): Promise<Record<number, LiveStats
       out[it.fixture.id] = {
         hxg: val(h, "expected_goals"), axg: val(a, "expected_goals"),
         hsot: val(h, "Shots on Goal"), asot: val(a, "Shots on Goal"),
+        hbox: val(h, "Shots insidebox"), abox: val(a, "Shots insidebox"),
         hs: val(h, "Total Shots"), as: val(a, "Total Shots"),
         hc: val(h, "Corner Kicks"), ac: val(a, "Corner Kicks"),
       };
@@ -98,6 +102,7 @@ const sum = (a: number | null, b: number | null) => (a === null && b === null ? 
 export const totals = (s: LiveStats | undefined) => ({
   xg: s ? sum(s.hxg, s.axg) : null,
   sot: s ? sum(s.hsot, s.asot) : null,
+  box: s ? sum(s.hbox, s.abox) : null,
   corners: s ? sum(s.hc, s.ac) : null,
 });
 
@@ -107,6 +112,7 @@ export function passes(s: LiveStats | undefined, cfg: LiveCfg): boolean | null {
   const checks: (boolean | null)[] = [];
   if (cfg.xgMin !== null) checks.push(t.xg === null ? null : t.xg >= cfg.xgMin);
   if (cfg.sotMin !== null) checks.push(t.sot === null ? null : t.sot >= cfg.sotMin);
+  if (cfg.boxMin !== null) checks.push(t.box === null ? null : t.box >= cfg.boxMin);
   if (cfg.cornersMin !== null) checks.push(t.corners === null ? null : t.corners >= cfg.cornersMin);
   const known = checks.filter((c): c is boolean => c !== null);
   if (!known.length) return null;
@@ -134,10 +140,10 @@ function demoMatches(): LiveMatch[] {
 }
 function demoStats(ids: number[]): Record<number, LiveStats> {
   const base: Record<number, LiveStats> = {
-    9001: { hxg: 0.62, axg: 0.31, hsot: 3, asot: 1, hs: 7, as: 4, hc: 4, ac: 1 },
-    9002: { hxg: 0.21, axg: 0.18, hsot: 1, asot: 1, hs: 3, as: 2, hc: 1, ac: 2 },
-    9003: { hxg: 0.44, axg: 0.29, hsot: 2, asot: 3, hs: 6, as: 5, hc: 3, ac: 3 },
-    9004: { hxg: null, axg: null, hsot: 2, asot: 0, hs: 4, as: 1, hc: 2, ac: 0 },
+    9001: { hxg: 0.62, axg: 0.31, hsot: 3, asot: 1, hbox: 5, abox: 2, hs: 7, as: 4, hc: 4, ac: 1 },
+    9002: { hxg: 0.21, axg: 0.18, hsot: 1, asot: 1, hbox: 1, abox: 1, hs: 3, as: 2, hc: 1, ac: 2 },
+    9003: { hxg: 0.44, axg: 0.29, hsot: 2, asot: 3, hbox: 3, abox: 4, hs: 6, as: 5, hc: 3, ac: 3 },
+    9004: { hxg: null, axg: null, hsot: 2, asot: 0, hbox: 3, abox: 0, hs: 4, as: 1, hc: 2, ac: 0 },
   };
   return Object.fromEntries(ids.filter((i) => base[i]).map((i) => [i, base[i]]));
 }
