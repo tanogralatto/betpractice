@@ -7,6 +7,7 @@ import { api, Catalog, LeagueNode, Meta, UserProfile } from "./api";
 import PrematchPage from "./pages/PrematchPage";
 import ProfilePage from "./pages/ProfilePage";
 import FavoritesPage from "./pages/FavoritesPage";
+import LivePage from "./pages/LivePage";
 import { access, cloud, initCloud, initGate, onCloud } from "./data/cloud";
 import Gate from "./components/Gate";
 
@@ -16,7 +17,7 @@ import { startSync } from "./data/sync";
 import { Cache } from "./data/storage";
 import { reload as reloadStore } from "./engine/store";
 
-type Tab = "prematch" | "favorites" | "telegram" | "profile" | "access";
+type Tab = "prematch" | "live" | "favorites" | "telegram" | "profile" | "access";
 
 
 export default function App() {
@@ -76,6 +77,7 @@ export default function App() {
         <div className="brand">⚽ Cuotas reales</div>
         <nav>
           <button className={tab === "prematch" ? "on" : ""} onClick={() => setTab("prematch")}>Pre partido</button>
+          <button className={tab === "live" ? "on" : ""} onClick={() => setTab("live")}>🔴 En vivo</button>
           <button className={tab === "favorites" ? "on" : ""} onClick={() => { setFavCount(api.favoriteIds().size); setTab("favorites"); }}>
             ⭐ Favoritos{favCount > 0 && <span className="badge">{favCount}</span>}
           </button>
@@ -107,6 +109,8 @@ export default function App() {
       )}
       {catalog && profiles.length > 0 && (tab === "prematch" ? null : tab === "favorites" ? (
         <FavoritesPage key={version} catalog={catalog} onCount={setFavCount} />
+      ) : tab === "live" ? (
+        <LivePage favLeagues={active?.fav_leagues ?? []} />
       ) : tab === "access" && accessState === "owner" ? (
         <div className="favorites"><h2>🔑 Accesos</h2><AccessPanel /></div>
       ) : tab === "telegram" ? (
