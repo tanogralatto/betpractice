@@ -152,7 +152,7 @@ export default function LivePage({ favLeagues }: { favLeagues: number[] }) {
     <div className="favorites live">
       <h2>🔴 En vivo · 0-0 en el 1er tiempo</h2>
       <p className="muted small">
-        Muestra los partidos que van 0-0 en el primer tiempo dentro de la ventana de minutos, con su xG, tiros al arco y corners.
+        Muestra los partidos que van 0-0 en el primer tiempo dentro de la ventana de minutos, con su xG, tiros al arco, tiros en el área y corners.
         No baja nada solo: tocá <b>Actualizar ahora</b> o prendé la actualización automática.
         {demo && <> <b>Sin clave de API-Football: estás viendo datos de prueba.</b></>}
       </p>
@@ -169,6 +169,7 @@ export default function LivePage({ favLeagues }: { favLeagues: number[] }) {
             <legend>Umbral (vacío = no se usa)</legend>
             <NumField label="xG total ≥" value={cfg.xgMin} step={0.05} optional onChange={(v) => setCfg({ xgMin: v })} />
             <NumField label="Tiros al arco ≥" value={cfg.sotMin} optional onChange={(v) => setCfg({ sotMin: v })} />
+            <NumField label="Tiros en el área ≥" value={cfg.boxMin} optional onChange={(v) => setCfg({ boxMin: v })} />
             <NumField label="Corners ≥" value={cfg.cornersMin} optional onChange={(v) => setCfg({ cornersMin: v })} />
             <label className="live-field">
               <span>Se cumple con</span>
@@ -265,6 +266,7 @@ export default function LivePage({ favLeagues }: { favLeagues: number[] }) {
                     <th scope="col">xG local</th>
                     <th scope="col">xG visita</th>
                     <th scope="col">Al arco</th>
+                    <th scope="col" title="Tiros desde dentro del área">En el área</th>
                     <th scope="col">Tiros</th>
                     <th scope="col">Corners</th>
                   </tr>
@@ -287,6 +289,7 @@ export default function LivePage({ favLeagues }: { favLeagues: number[] }) {
                       <td className="c">{f2(s?.hxg ?? null)}</td>
                       <td className="c">{f2(s?.axg ?? null)}</td>
                       <td className="c">{pair(s?.hsot ?? null, s?.asot ?? null)}</td>
+                      <td className="c">{pair(s?.hbox ?? null, s?.abox ?? null)}</td>
                       <td className="c">{pair(s?.hs ?? null, s?.as ?? null)}</td>
                       <td className="c">{pair(s?.hc ?? null, s?.ac ?? null)}</td>
                     </tr>
