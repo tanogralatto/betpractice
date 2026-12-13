@@ -103,6 +103,16 @@ export function ranker(vals: (number | null | undefined)[], low = false): (v: nu
 const fmtN = (v: number | null | undefined, c: Col) => (v == null ? "—" : c.kind === "streak" ? String(Math.round(v)) : v.toFixed(v >= 9.95 ? 0 : 1));
 const fmtR = (v: number | null, right: RightCol) => (v == null ? "—" : right === "crit" ? `${Math.round(v)}%` : right === "value" ? `${v > 0 ? "+" : ""}${v.toFixed(0)}%` : v.toFixed(2));
 
+/** Celda de racha en el teléfono: la actual y, chiquita en gris, la máxima (p. ej. «6·15»). */
+function streakCell(cur: number | null, max: number | null | undefined, cls: string) {
+  const c = cur == null ? "—" : String(Math.round(cur));
+  return (
+    <b className={cls} title={max != null ? `Racha actual ${c} · máxima ${max} (temporadas del perfil)` : undefined}>
+      {c}{max != null && <small className="cl-max" aria-label={`máxima ${max}`}>·{max}</small>}
+    </b>
+  );
+}
+
 /** Lista compacta para el teléfono: una fila por partido con hasta 4 columnas elegidas y la columna fija. */
 export function CompactList({ rows, cols, cfg, sort, onSort, markets, catalog, grouped, isFav, onFav, onTeams, onSample, profileId, onAnalyzed, empty }: {
   rows: Row[]; cols: Col[]; cfg: ColCfg; sort: ColSort | null; onSort: (s: ColSort | null) => void;
@@ -170,6 +180,7 @@ export function CompactList({ rows, cols, cfg, sort, onSort, markets, catalog, g
                     if (r.pending) return <span key={c.id} className="cl-v muted">…</span>;
                     return cfg.mode[c.id] === "avg"
                       ? <span key={c.id} className="cl-v one"><b className={rk(v.avg)}>{fmtN(v.avg, c)}</b></span>
+                      : c.kind === "streak" ? <span key={c.id} className="cl-v">{streakCell(v.home, r.streaks[c.key]?.home_max, rk(v.home))}{streakCell(v.away, r.streaks[c.key]?.away_max, rk(v.away))}</span>
                       : <span key={c.id} className="cl-v"><b className={rk(v.home)}>{fmtN(v.home, c)}</b><b className={rk(v.away)}>{fmtN(v.away, c)}</b></span>;
                   })}
                   <span className="cl-v one cl-right">
