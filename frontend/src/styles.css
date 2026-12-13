@@ -583,3 +583,5 @@ button.chip { font: inherit; color: var(--text); }
 .live-others { margin-top: 10px; }
 .live-others ul { margin: 6px 0; padding-left: 18px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.cl-max { color: var(--muted); font-weight: 400; font-size: 10px; }
