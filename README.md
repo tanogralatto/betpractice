@@ -21,6 +21,19 @@ pestaña del navegador en segundo plano o al salir de En vivo, y se apaga solo a
 ligas no tienen xG en API-Football: ahí se ve «—» y cuentan los tiros al arco, en el área y los corners. El xG de API-Football suele venir
 más bajo que el de SofaScore o FotMob: el umbral hay que ajustarlo a su escala.
 
+## 📈 Tendencias
+
+Partidos del día ordenados por el % con que se cumplió un mercado en los últimos partidos de los dos
+equipos: goles (Over/Under 0.5 a 4.5), ambos marcan, goles 1T, corners, amarillas, tiros al arco, tiros y
+faltas. Se elige la muestra (últimos 5, 10, 20 o la temporada) y si el local cuenta solo en casa y la
+visita solo fuera, o todos sus partidos. Cada partido muestra local x/n, visita x/n, el promedio, la cuota
+real contra la de la casa (si hay cuota de ese mercado) y, al tocarlo, la lista de partidos de cada equipo.
+
+Consultas: los mercados de goles usan las temporadas ya bajadas (no gastan). Corners, tarjetas, tiros y
+faltas necesitan las estadísticas de cada partido: la pestaña dice cuántas consultas faltan y se bajan con
+un botón (1 cada 20 partidos, quedan guardadas para siempre y compartidas). Las faltas son nuevas: la primera
+vez se vuelven a bajar las estadísticas de cada liga.
+
 ## Cómo se usa (sin instalar nada)
 
 Es una página web, como tus otras apps: **https://tanogralatto.github.io/betpractice/**

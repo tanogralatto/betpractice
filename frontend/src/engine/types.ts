@@ -22,6 +22,8 @@ export interface MatchData {
   hsot: number | null; asot: number | null; // tiros al arco
   hda: number | null; ada: number | null; // ataques peligrosos
   hy: number | null; ay: number | null; // amarillas
+  /** faltas (solo en las estadísticas bajadas después de agregar Tendencias) */
+  hf?: number | null; af?: number | null;
 }
 
 /** Partido terminado (todos los goles definidos). */

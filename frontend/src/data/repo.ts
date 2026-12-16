@@ -48,39 +48,62 @@ function applyStats(m: MatchData) {
   const d = detailMap.get(m.id);
   if (d) Object.assign(m, d);
 }
-const detLoaded = new Set<number>(), detRunning = new Map<string, Promise<number>>();
+const detLoaded = new Set<number>(), detIds = new Map<number, Set<number>>(), detRunning = new Map<string, Promise<number>>();
+/** Partidos (ids) a los que les faltan estadísticas para tener los últimos `window` de cada equipo de la liga.
+ *  Con `fouls`, también los que se bajaron antes de que se guardaran las faltas. */
+function wantedDetails(league: number, window: number): number[] {
+  const h = history(), want = new Set<number>(), cur = repo.currentSeason.get(league);
+  const teams = new Set<number>();
+  for (const m of repo.matches.values()) if (m.leagueId === league && m.seasonId === cur) { teams.add(m.homeId); teams.add(m.awayId); }
+  for (const t of teams) for (const m of h.teamMatches(league, t, "9999", "both", null, window)) want.add(m.id);
+  return [...want];
+}
+const lacks = (id: number, fouls: boolean) => { const d = detailMap.get(id); return !d || (fouls && d.hf === undefined); };
+/** Consultas que gastaría ensureDetails (sin bajar nada). Las estadísticas guardadas se leen antes. */
+export async function detailsCost(league: number, window: number, fouls = false): Promise<number> {
+  if (repo.mode !== "api") return 0;
+  if (await loadDetailPack(league)) {
+    // lo guardado (dispositivo o nube) se aplica ya, sin gastar consultas
+    for (const m of repo.matches.values()) if (m.leagueId === league) applyStats(m);
+    changed();
+  }
+  return Math.ceil(wantedDetails(league, window).filter((id) => lacks(id, fouls)).length / 20);
+}
+async function loadDetailPack(league: number): Promise<boolean> {
+  if (detLoaded.has(league)) return false;
+  const key = `det:${league}`;
+  let pack: Record<string, AF.MatchStats> = {};
+  const local = await Cache.get<Record<string, AF.MatchStats>>(key, 3650 * 24 * H);
+  if (local) pack = local;
+  else { const r = await sharedGet(key, 3650 * 24 * H); if (r) try { pack = JSON.parse(r.v); } catch { /* nada */ } }
+  for (const [id, d] of Object.entries(pack)) detailMap.set(Number(id), d);
+  detIds.set(league, new Set(Object.keys(pack).map(Number)));
+  detLoaded.add(league);
+  return true;
+}
+
 /** Baja lo que falte para tener las estadísticas de los últimos `window` partidos de cada equipo de la
  *  liga (en esa liga). Devuelve cuántas consultas gastó. Requiere la liga ya bajada. */
-export function ensureDetails(league: number, window: number): Promise<number> {
-  const run = `${league}:${window}`;
+export function ensureDetails(league: number, window: number, fouls = false): Promise<number> {
+  const run = `${league}:${window}:${fouls}`;
   if (repo.mode !== "api") return Promise.resolve(0);
   if (detRunning.has(run)) return detRunning.get(run)!;
   const p = (async () => {
     const key = `det:${league}`;
-    let pack: Record<string, AF.MatchStats> = {};
-    let fresh = false; // ¿hay algo nuevo para recalcular?
-    if (!detLoaded.has(league)) {
-      fresh = true;
-      const local = await Cache.get<Record<string, AF.MatchStats>>(key, 3650 * 24 * H);
-      if (local) pack = local;
-      else { const r = await sharedGet(key, 3650 * 24 * H); if (r) try { pack = JSON.parse(r.v); } catch { /* nada */ } }
-      for (const [id, d] of Object.entries(pack)) detailMap.set(Number(id), d);
-      detLoaded.add(league);
-    } else for (const [id, d] of detailMap) pack[id] = d;
-    // los últimos `window` partidos terminados de cada equipo en esta liga
-    const h = history(), want = new Set<number>(), cur = repo.currentSeason.get(league);
-    const teams = new Set<number>();
-    for (const m of repo.matches.values()) if (m.leagueId === league && m.seasonId === cur) { teams.add(m.homeId); teams.add(m.awayId); }
-    for (const t of teams) for (const m of h.teamMatches(league, t, "9999", "both", null, window)) want.add(m.id);
-    const missing = [...want].filter((id) => !detailMap.has(id));
+    // ¿hay algo nuevo para recalcular?
+    let fresh = await loadDetailPack(league);
+    // lo guardado de esta liga (no el de las demás)
+    const pack: Record<string, AF.MatchStats> = {};
+    for (const id of detIds.get(league) ?? []) { const d = detailMap.get(id); if (d) pack[id] = d; }
+    const missing = wantedDetails(league, window).filter((id) => lacks(id, fouls));
     let calls = 0;
     if (missing.length) {
       fresh = true;
       const got = await AF.fixtureStats(missing);
       calls = Math.ceil(missing.length / 20);
-      for (const [id, d] of Object.entries(got)) { detailMap.set(Number(id), d); pack[id] = d; }
+      for (const [id, d] of Object.entries(got)) { detailMap.set(Number(id), d); pack[id] = d; detIds.get(league)?.add(Number(id)); }
       // para no volver a pedir los que la API no devolvió
-      for (const id of missing) if (!(id in got)) { const d = { hc: null, ac: null, hs: null, as: null, hsot: null, asot: null, hy: null, ay: null }; detailMap.set(id, d); pack[id] = d; }
+      for (const id of missing) if (!(id in got)) { const d = { hc: null, ac: null, hs: null, as: null, hsot: null, asot: null, hy: null, ay: null, hf: null, af: null }; detailMap.set(id, d); pack[id] = d; }
       const own: Record<string, AF.MatchStats> = {};
       for (const m of repo.matches.values()) if (m.leagueId === league && detailMap.has(m.id)) own[m.id] = detailMap.get(m.id)!;
       for (const id of Object.keys(pack)) if (!own[id]) own[id] = pack[id];
