@@ -164,7 +164,7 @@ export const fixturesBySeason = async (league: number, season: number) =>
 
 /** Últimos partidos de un equipo en todas las competiciones (1 consulta). */
 /** Estadísticas de un partido terminado (corners, tiros, tiros al arco y amarillas de cada equipo). */
-export interface MatchStats { hc: number | null; ac: number | null; hs: number | null; as: number | null; hsot: number | null; asot: number | null; hy: number | null; ay: number | null }
+export interface MatchStats { hc: number | null; ac: number | null; hs: number | null; as: number | null; hsot: number | null; asot: number | null; hy: number | null; ay: number | null; hf?: number | null; af?: number | null }
 /** Partidos completos por id, de a 20 por consulta: de cada uno se toman sus estadísticas. */
 export async function fixtureStats(ids: number[]): Promise<Record<number, MatchStats>> {
   const out: Record<number, MatchStats> = {};
@@ -181,6 +181,7 @@ export async function fixtureStats(ids: number[]): Promise<Record<number, MatchS
       out[it.fixture.id] = {
         hc: val(h, "Corner Kicks"), ac: val(a, "Corner Kicks"), hs: val(h, "Total Shots"), as: val(a, "Total Shots"),
         hsot: val(h, "Shots on Goal"), asot: val(a, "Shots on Goal"), hy: val(h, "Yellow Cards"), ay: val(a, "Yellow Cards"),
+        hf: val(h, "Fouls"), af: val(a, "Fouls"),
       };
     }
   }
