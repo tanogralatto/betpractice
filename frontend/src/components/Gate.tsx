@@ -38,10 +38,13 @@ export default function Gate() {
 
   // lo de siempre (entrar, pedir acceso, errores), solo con la entrada escondida
   function Hidden() {
-    // a quien le quitaron el acceso no se le muestra nada más: solo el cartel de mantenimiento
-    if (s === "blocked") return null;
     return (
       <div className="gate-hidden">
+        {s === "blocked" && (
+          // sin acceso: se muestra con qué cuenta entró, para poder darse cuenta si es otra y cambiarla
+          <p>Entraste como <b>{cloud.user?.email}</b>. Esta cuenta <b>no tiene acceso</b>.
+            Si te habilitaron con otro correo, tocá «Entrar con otra cuenta».</p>
+        )}
         {s === "loading" && <p className="muted">Verificando el acceso… <span className="small">{access.step}</span></p>}
         {s === "login" && (
           <>

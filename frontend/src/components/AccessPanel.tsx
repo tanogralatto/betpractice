@@ -37,7 +37,8 @@ export default function AccessPanel() {
   const Item = ({ u }: { u: AccessUser }) => (
     <li className="access-item">
       <span><b>{u.nombre || "Sin nombre"}</b><br /><span className="muted small">{u.email}</span>
-        <br /><span className="muted small">Último ingreso: {lastLogin(u.ultimoIngreso)}</span></span>
+        <br /><span className="muted small">Último ingreso: {lastLogin(u.ultimoIngreso)}</span>
+        {u.cuotasreales === false && <><br /><span className="neg small">Acceso quitado en betpractice</span></>}</span>
       {u.cuotasreales === true
         ? <button onClick={() => toggle(u, false)}>Quitar acceso</button>
         : <button className="primary" onClick={() => toggle(u, true)}>Habilitar</button>}
