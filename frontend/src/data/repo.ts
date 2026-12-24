@@ -363,6 +363,11 @@ export async function peekH2H(a: number, b: number): Promise<MatchData[] | null>
   const k = h2hKey(a, b), f = await peekFixtures(k.key, k.ttl);
   return f ? f.pack.matches : null;
 }
+/** Todas las competiciones de un equipo, solo si ya están guardadas (con los nombres de rivales y ligas). */
+export async function peekTeamPack(team: number): Promise<Extra | null> {
+  const k = teamKey(team), f = await peekFixtures(k.key, k.ttl);
+  return f ? { matches: f.pack.matches, leagues: new Map(f.pack.leagues.map((l) => [l.id, l.name])), teams: new Map(f.pack.teams.map((t) => [t.id, t.name])) } : null;
+}
 /** Avisa que hay datos nuevos para recalcular (la página vuelve a pedir la lista). */
 export const notifyChange = () => emit();
 export const h2hKey = (a: number, b: number) => { const [x, y] = [a, b].sort((m, n) => m - n); return { key: `h2h:${x}-${y}`, ttl: 24 * H }; };

@@ -2,7 +2,7 @@
  *  partidos de los dos equipos (goles, ambos marcan, corners, amarillas, tiros, faltas). */
 import { MatchData, FT } from "./types";
 import {
-  confirmStatsCoverage, dayMatches, detailsCost, ensureDetails, ensureLeagues, history, leagueReady, loadDay, repo, statsCoverage,
+  confirmStatsCoverage, dayMatches, detailsCost, ensureDetails, ensureLeagues, history, leagueReady, loadDay, repo, statsCoverage, warmFromCache,
 } from "../data/repo";
 
 export type MetricKey = "goals" | "goals_ht" | "btts" | "corners" | "yellows" | "sot" | "shots" | "fouls";
@@ -116,6 +116,8 @@ export async function trends(req: TrendsReq): Promise<TrendsRes> {
   // la lista del día: si ya hay una copia guardada no se gasta nada
   await loadDay(req.date, false, true);
   const metric = METRIC[req.metric];
+  // ligas guardadas en el dispositivo o la nube: se usan sin gastar consultas
+  await warmFromCache(dayLeagues(req).ids.filter((l) => !leagueReady(l, 0)), 1, false);
   const { all, inLeagues, ids, ready } = dayLeagues(req);
   const readySet = new Set(ready);
   const window = req.last || 40;

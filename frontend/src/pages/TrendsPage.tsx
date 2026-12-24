@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { LS } from "../data/storage";
 import Flag from "../components/Flag";
+import { Tabs } from "../components/common";
+import TeamTrends, { TeamTab } from "./TeamTrends";
 import {
   METRICS, METRIC, MetricKey, Side, TrendRow, TrendsReq, TrendsRes, loadTrendLeagues, loadTrendStats, marketLabel, trends,
 } from "../engine/trends";
@@ -78,7 +80,22 @@ function Card({ r, rank, label, split, open, onToggle }: { r: TrendRow; rank: nu
   );
 }
 
+type Sec = TeamTab | "market";
+const SECS: [Sec, string][] = [["games", "Partidos"], ["aligned", "Alineados"], ["rank", "Ranking"], ["market", "Por mercado"]];
+const SEC_KEY = "cr:tendencias-seccion";
+/** 📈 Tendencias: los equipos por separado (partidos, alineados, ranking) y el % por mercado de los dos juntos. */
 export default function TrendsPage({ favLeagues }: { favLeagues: number[] }) {
+  const [sec, setSec] = useState<Sec>(() => { const s = LS.get<Sec>(SEC_KEY, "games"); return SECS.some(([k]) => k === s) ? s : "games"; });
+  return (
+    <div className="favorites trends">
+      <h2>📈 Tendencias</h2>
+      <div className="tt-secs"><Tabs value={sec} onChange={(s) => { setSec(s); LS.set(SEC_KEY, s); }} items={SECS} /></div>
+      {sec === "market" ? <MarketTrends favLeagues={favLeagues} /> : <TeamTrends key="equipos" tab={sec} />}
+    </div>
+  );
+}
+
+function MarketTrends({ favLeagues }: { favLeagues: number[] }) {
   const [cfg, setCfgState] = useState<Cfg>(loadCfg);
   const setCfg = (patch: Partial<Cfg>) => setCfgState((c) => { const n = { ...c, ...patch }; LS.set(KEY, n); return n; });
   const [day, setDay] = useState(0);
@@ -121,8 +138,7 @@ export default function TrendsPage({ favLeagues }: { favLeagues: number[] }) {
   const getLeagues = () => { const n = loadTrendLeagues(req); setNote(`Bajando ${n} liga${n === 1 ? "" : "s"}…`); };
 
   return (
-    <div className="favorites trends">
-      <h2>📈 Tendencias</h2>
+    <div>
       <p className="muted small">Partidos del día ordenados por cuántas veces se cumplió el mercado en los últimos partidos de los dos equipos.</p>
 
       <div className="tr-chips" role="radiogroup" aria-label="Estadística">

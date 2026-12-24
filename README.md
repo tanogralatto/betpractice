@@ -23,6 +23,21 @@ más bajo que el de SofaScore o FotMob: el umbral hay que ajustarlo a su escala.
 
 ## 📈 Tendencias
 
+Cuatro secciones:
+
+- **Partidos:** los del día, con aviso de **tendencias alineadas** (los dos equipos, cada uno por su lado, llegan al
+  70 % en sus últimos 10 partidos de la competición). Al tocar uno se abre el análisis: resumen, mercados, local y
+  visita, evolución y rachas, tiempos y partidos.
+- **Alineados:** los partidos del día para un mercado elegido (goles, marca, recibe, ambos marcan, resultado).
+- **Ranking:** equipos de las ligas ya bajadas, con su próximo rival.
+- **Por mercado:** el % de los dos equipos juntos, también con corners, tarjetas, tiros y faltas (lo que sigue).
+
+Las tres primeras usan las temporadas ya guardadas (actual y anterior) y no gastan. Se pagan solo con botón y aviso:
+ligas sin bajar (1 por liga), temporada anterior (1) y «Todas las competiciones» (1 por equipo).
+Cálculo en `frontend/src/engine/teamTrends.ts`.
+
+### Por mercado
+
 Partidos del día ordenados por el % con que se cumplió un mercado en los últimos partidos de los dos
 equipos: goles (Over/Under 0.5 a 4.5), ambos marcan, goles 1T, corners, amarillas, tiros al arco, tiros y
 faltas. Se elige la muestra (últimos 5, 10, 20 o la temporada) y si el local cuenta solo en casa y la
